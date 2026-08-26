@@ -17,6 +17,7 @@ function renderDashboard(params, container) {
         <p class="page-header__subtitle">Organization-wide AI transformation overview</p>
       </div>
       <div class="page-header__actions">
+        <button class="btn btn--secondary" id="btn-reset" title="Reset Data">${Icons.trash} Reset</button>
         <button class="btn btn--secondary" id="btn-export" title="Export Data">${Icons.download} Export</button>
         <button class="btn btn--secondary" id="btn-import" title="Import Data">${Icons.upload} Import</button>
       </div>
@@ -200,6 +201,22 @@ function renderPortfolioSummary(metrics) {
 }
 
 function bindDashboardEvents(container) {
+  // Reset
+  container.querySelector('#btn-reset')?.addEventListener('click', () => {
+    Modal.confirm({
+      title: 'Reset all data?',
+      message: 'This permanently deletes every use case, data source, competency item, and governance entry stored locally in this browser.',
+      subMessage: 'This cannot be undone. Consider exporting a backup first.',
+      confirmText: 'Reset',
+      confirmClass: 'btn--danger',
+      onConfirm: () => {
+        Store.resetData();
+        Toast.success('All data has been reset');
+        renderDashboard({}, container);
+      }
+    });
+  });
+
   // Export
   container.querySelector('#btn-export')?.addEventListener('click', () => {
     const data = Store.exportData();
