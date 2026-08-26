@@ -1,0 +1,135 @@
+/* ============================================================
+   AI Guide for Companies — Design Tokens
+   ============================================================ */
+
+:root {
+  /* ── Color Palette ── */
+
+  /* Background layers (dark → light) */
+  --bg-deepest:    hsl(222, 47%, 6%);
+  --bg-deep:       hsl(222, 40%, 9%);
+  --bg-base:       hsl(222, 35%, 12%);
+  --bg-elevated:   hsl(222, 30%, 16%);
+  --bg-surface:    hsl(222, 25%, 20%);
+  --bg-hover:      hsl(222, 22%, 24%);
+
+  /* Glass */
+  --glass-bg:      hsla(222, 30%, 16%, 0.65);
+  --glass-border:  hsla(220, 40%, 50%, 0.15);
+  --glass-blur:    16px;
+
+  /* Primary — Electric Blue */
+  --primary-50:    hsl(210, 100%, 95%);
+  --primary-100:   hsl(210, 100%, 85%);
+  --primary-200:   hsl(210, 95%, 75%);
+  --primary-300:   hsl(210, 90%, 65%);
+  --primary-400:   hsl(210, 88%, 56%);
+  --primary-500:   hsl(210, 85%, 48%);
+  --primary-600:   hsl(210, 80%, 40%);
+  --primary-700:   hsl(210, 75%, 32%);
+  --primary:       var(--primary-400);
+  --primary-glow:  hsla(210, 88%, 56%, 0.25);
+
+  /* Accent — Teal */
+  --accent-400:    hsl(174, 72%, 50%);
+  --accent-500:    hsl(174, 65%, 42%);
+  --accent:        var(--accent-400);
+  --accent-glow:   hsla(174, 72%, 50%, 0.2);
+
+  /* Success — Emerald */
+  --success-400:   hsl(152, 60%, 48%);
+  --success-500:   hsl(152, 55%, 40%);
+  --success:       var(--success-400);
+
+  /* Warning — Amber */
+  --warning-400:   hsl(38, 92%, 56%);
+  --warning-500:   hsl(38, 85%, 48%);
+  --warning:       var(--warning-400);
+
+  /* Danger — Rose */
+  --danger-400:    hsl(350, 75%, 58%);
+  --danger-500:    hsl(350, 70%, 48%);
+  --danger:        var(--danger-400);
+
+  /* Text */
+  --text-primary:   hsl(220, 20%, 95%);
+  --text-secondary: hsl(220, 15%, 68%);
+  --text-tertiary:  hsl(220, 12%, 48%);
+  --text-muted:     hsl(220, 10%, 38%);
+  --text-inverse:   hsl(222, 47%, 8%);
+
+  /* Governance status */
+  --status-white:   hsl(220, 15%, 70%);
+  --status-yellow:  hsl(45, 90%, 55%);
+  --status-green:   hsl(152, 60%, 48%);
+
+  /* ── Typography ── */
+  --font-family:    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono:      'JetBrains Mono', 'Fira Code', monospace;
+
+  --text-xs:        0.75rem;    /* 12px */
+  --text-sm:        0.8125rem;  /* 13px */
+  --text-base:      0.875rem;   /* 14px */
+  --text-md:        1rem;       /* 16px */
+  --text-lg:        1.125rem;   /* 18px */
+  --text-xl:        1.25rem;    /* 20px */
+  --text-2xl:       1.5rem;     /* 24px */
+  --text-3xl:       1.875rem;   /* 30px */
+  --text-4xl:       2.25rem;    /* 36px */
+
+  --font-normal:    400;
+  --font-medium:    500;
+  --font-semibold:  600;
+  --font-bold:      700;
+
+  --leading-tight:  1.25;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.625;
+
+  /* ── Spacing ── */
+  --space-1:  0.25rem;   /* 4px */
+  --space-2:  0.5rem;    /* 8px */
+  --space-3:  0.75rem;   /* 12px */
+  --space-4:  1rem;      /* 16px */
+  --space-5:  1.25rem;   /* 20px */
+  --space-6:  1.5rem;    /* 24px */
+  --space-8:  2rem;      /* 32px */
+  --space-10: 2.5rem;    /* 40px */
+  --space-12: 3rem;      /* 48px */
+  --space-16: 4rem;      /* 64px */
+  --space-20: 5rem;      /* 80px */
+
+  /* ── Border Radius ── */
+  --radius-sm:   0.375rem;  /* 6px */
+  --radius-md:   0.5rem;    /* 8px */
+  --radius-lg:   0.75rem;   /* 12px */
+  --radius-xl:   1rem;      /* 16px */
+  --radius-2xl:  1.5rem;    /* 24px */
+  --radius-full: 9999px;
+
+  /* ── Shadows ── */
+  --shadow-sm:   0 1px 3px hsla(0, 0%, 0%, 0.3), 0 1px 2px hsla(0, 0%, 0%, 0.2);
+  --shadow-md:   0 4px 6px hsla(0, 0%, 0%, 0.3), 0 2px 4px hsla(0, 0%, 0%, 0.2);
+  --shadow-lg:   0 10px 25px hsla(0, 0%, 0%, 0.35), 0 6px 10px hsla(0, 0%, 0%, 0.2);
+  --shadow-xl:   0 20px 40px hsla(0, 0%, 0%, 0.4), 0 8px 16px hsla(0, 0%, 0%, 0.25);
+  --shadow-glow: 0 0 20px var(--primary-glow);
+
+  /* ── Transitions ── */
+  --transition-fast:    150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-normal:  250ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-slow:    350ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-spring:  500ms cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* ── Layout ── */
+  --sidebar-width:       260px;
+  --sidebar-collapsed:   64px;
+  --header-height:       0px;
+  --content-max-width:   1440px;
+
+  /* ── Z-Index ── */
+  --z-sidebar:    100;
+  --z-header:     200;
+  --z-dropdown:   300;
+  --z-modal:      400;
+  --z-toast:      500;
+}

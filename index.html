@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Guide for Companies</title>
+
+  <link rel="stylesheet" href="css/variables.css"/>
+  <link rel="stylesheet" href="css/base.css"/>
+  <link rel="stylesheet" href="css/layout.css"/>
+  <link rel="stylesheet" href="css/components.css"/>
+  <link rel="stylesheet" href="css/pages.css"/>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar__brand">
+        <div class="sidebar__brand-icon"><img src="./images/aig4c_small.png" alt="AI Guide for Companies logo"/></div>
+        <div class="sidebar__brand-text">
+          <span class="sidebar__brand-name">AI Guide</span>
+          <span class="sidebar__brand-subtitle">for Companies</span>
+        </div>
+      </div>
+      <nav class="sidebar__nav">
+        <a class="sidebar__nav-item" data-route="/dashboard" href="#/dashboard">
+          <span class="sidebar__nav-icon" id="nav-icon-dashboard"></span>
+          <span>Dashboard</span>
+        </a>
+        <a class="sidebar__nav-item" data-route="/company-profile" href="#/company-profile">
+          <span class="sidebar__nav-icon" id="nav-icon-company-profile"></span>
+          <span>Company Profile</span>
+        </a>
+        <a class="sidebar__nav-item" data-route="/use-cases" href="#/use-cases">
+          <span class="sidebar__nav-icon" id="nav-icon-use-cases"></span>
+          <span>Use Cases</span>
+        </a>
+        <a class="sidebar__nav-item" data-route="/data" href="#/data">
+          <span class="sidebar__nav-icon" id="nav-icon-data"></span>
+          <span>Data</span>
+        </a>
+        <a class="sidebar__nav-item" data-route="/governance" href="#/governance">
+          <span class="sidebar__nav-icon" id="nav-icon-governance"></span>
+          <span>Governance</span>
+        </a>
+        <a class="sidebar__nav-item" data-route="/competencies" href="#/competencies">
+          <span class="sidebar__nav-icon" id="nav-icon-competencies"></span>
+          <span>Competencies</span>
+        </a>
+        <a class="sidebar__nav-item" data-route="/tracking" href="#/tracking">
+          <span class="sidebar__nav-icon" id="nav-icon-tracking"></span>
+          <span>Tracking</span>
+        </a>
+      </nav>
+      <div class="sidebar__footer">
+        <span class="sidebar__version">v0.1 · local-only data</span>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="main__content" id="main-content"></div>
+    </main>
+  </div>
+
+  <!-- Store & Routing -->
+  <script src="js/store.js"></script>
+  <script src="js/router.js"></script>
+
+  <!-- Components -->
+  <script src="js/components/icons.js"></script>
+  <script src="js/components/ui.js"></script>
+  <script src="js/components/bc-calc.js"></script>
+  <script src="js/components/eu-ai-act-wizard.js"></script>
+
+  <!-- Data -->
+  <script src="js/data/industry-templates.js"></script>
+  <script src="js/data/eu-ai-act.js"></script>
+
+  <!-- Pages -->
+  <script src="js/pages/dashboard.js"></script>
+  <script src="js/pages/company-profile.js"></script>
+  <script src="js/pages/use-cases.js"></script>
+  <script src="js/pages/data.js"></script>
+  <script src="js/pages/competencies.js"></script>
+  <script src="js/pages/governance.js"></script>
+  <script src="js/pages/tracking.js"></script>
+
+  <!-- App Bootstrap -->
+  <script>
+    document.getElementById('nav-icon-dashboard').innerHTML = Icons.dashboard;
+    document.getElementById('nav-icon-company-profile').innerHTML = Icons.users;
+    document.getElementById('nav-icon-use-cases').innerHTML = Icons.useCases;
+    document.getElementById('nav-icon-data').innerHTML = Icons.data;
+    document.getElementById('nav-icon-competencies').innerHTML = Icons.competencies;
+    document.getElementById('nav-icon-governance').innerHTML = Icons.governance;
+    document.getElementById('nav-icon-tracking').innerHTML = Icons.trendingUp;
+
+    document.querySelectorAll('.sidebar__nav-item').forEach(link => {
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        Router.navigate(link.dataset.route);
+      });
+    });
+
+    Router.register('/dashboard', renderDashboard);
+    Router.register('/company-profile', renderCompanyProfile);
+    Router.register('/use-cases', renderUseCases);
+    Router.register('/use-case/:type/:id', renderUseCases);
+    Router.register('/data', renderData);
+    Router.register('/competencies', renderCompetencies);
+    Router.register('/governance', renderGovernance);
+    Router.register('/tracking', renderTracking);
+
+    Router.init();
+  </script>
+</body>
+</html>
