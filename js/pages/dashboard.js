@@ -6,6 +6,11 @@ function renderDashboard(params, container) {
   const metrics = Store.getDashboardMetrics();
 
   container.innerHTML = `
+    <div class="disclaimer-banner">
+      ${Icons.info}
+      <span>Data stored only locally and not uploaded to any server. You can also get a local copy of the site on GitHub: <a href="https://github.com/aig4companies/aig4companies" target="_blank" rel="noopener">github.com/aig4companies/aig4companies</a></span>
+    </div>
+
     <div class="page-header">
       <div class="page-header__left">
         <h1 class="page-header__title">AI Dashboard</h1>
