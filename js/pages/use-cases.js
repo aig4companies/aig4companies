@@ -61,8 +61,8 @@ function renderUseCasesList(container) {
         <div class="split-view__panel-header">
           <div class="use-cases-header"><span class="use-cases-header__icon">${Icons.savings}</span><span class="split-view__panel-title">Saving Opportunities</span></div>
           <div style="display:flex; gap:var(--space-2)">
-            <button class="btn btn--secondary btn--sm" id="btn-typical-opportunities">${Icons.zap} Typical Saving Opportunities</button>
-            <button class="btn btn--accent btn--sm" id="btn-add-saving-opportunity">${Icons.plus} Add Opportunity</button>
+            <button class="btn btn--yellow btn--sm" id="btn-typical-opportunities">${Icons.zap} Typical Saving Opportunities</button>
+            <button class="btn btn--primary btn--sm" id="btn-add-saving-opportunity">${Icons.plus} Add Opportunity</button>
           </div>
         </div>
         <div class="split-view__panel-body">
