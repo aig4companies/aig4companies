@@ -31,7 +31,7 @@ function renderGettingStarted(params, container) {
           </div>
         </div>
 
-        <p class="text-sm text-secondary mb-3">An AI strategy is a plan for getting from A to B.</p>
+        <p class="text-sm text-secondary mb-3">An <strong class="text-primary">AI strategy</strong> is a plan for getting from A to B.</p>
         <p class="text-sm text-secondary mb-3"><strong class="text-primary">A</strong> is where you are today — for example, not using AI at all yet, or already experimenting with early prototypes.</p>
         <p class="text-sm text-secondary"><strong class="text-primary">B</strong> is where you want to be — for example, bringing a new AI-powered product to market, or implementing three use cases that reduce cost using AI.</p>
       </div>
