@@ -6,15 +6,22 @@ function renderDashboard(params, container) {
   const metrics = Store.getDashboardMetrics();
 
   container.innerHTML = `
-    <div class="disclaimer-banner">
+    <div class="disclaimer-banner disclaimer-banner--desktop-only">
       ${Icons.info}
       <span>Data stored only locally and not uploaded to any server. You can also get a local copy of the site on GitHub: <a href="https://github.com/aig4companies/aig4companies" target="_blank" rel="noopener">github.com/aig4companies/aig4companies</a></span>
+    </div>
+    <div class="disclaimer-banner disclaimer-banner--desktop-only">
+      ${Icons.info}
+      <span>No guarantees for correctness.</span>
+    </div>
+    <div class="disclaimer-banner disclaimer-banner--mobile-only">
+      ${Icons.info}
+      <span>Mobile view has limited functionality.</span>
     </div>
 
     <div class="page-header">
       <div class="page-header__left">
         <h1 class="page-header__title">AI Dashboard</h1>
-        <p class="page-header__subtitle">Organization-wide AI transformation overview</p>
       </div>
       <div class="page-header__actions">
         <button class="btn btn--secondary" id="btn-reset" title="Reset Data">${Icons.trash} Reset</button>
@@ -68,6 +75,34 @@ function renderStatusCards(metrics) {
       </div>
     </div>
 
+    <!-- Governance -->
+    <div class="card">
+      <div class="status-card__top">
+        <div class="metric">
+          <span class="metric__value">${metrics.governance.total}</span>
+          <span class="metric__label">AI Inventory</span>
+        </div>
+        <div class="card__icon card__icon--warning">${Icons.governance}</div>
+      </div>
+      <div class="status-card__metrics">
+        <div class="status-card__metric-row">
+          <span class="status-card__metric-label"><span class="status-dot status-dot--green"></span> Approved</span>
+          <span class="status-card__metric-value">${metrics.governance.green}</span>
+        </div>
+        <div class="status-card__metric-row">
+          <span class="status-card__metric-label"><span class="status-dot status-dot--yellow"></span> In progress</span>
+          <span class="status-card__metric-value">${metrics.governance.yellow}</span>
+        </div>
+        <div class="status-card__metric-row">
+          <span class="status-card__metric-label"><span class="status-dot status-dot--white"></span> Not assessed</span>
+          <span class="status-card__metric-value">${metrics.governance.white}</span>
+        </div>
+      </div>
+      <div class="progress ${metrics.governance.total > 0 && metrics.governance.green / metrics.governance.total > 0.5 ? 'progress--success' : 'progress--warning'}">
+        <div class="progress__fill" style="width: ${metrics.governance.total > 0 ? (metrics.governance.green / metrics.governance.total * 100) : 0}%"></div>
+      </div>
+    </div>
+
     <!-- Data -->
     <div class="card">
       <div class="status-card__top">
@@ -103,48 +138,16 @@ function renderStatusCards(metrics) {
       </div>
       <div class="status-card__metrics">
         <div class="status-card__metric-row">
-          <span class="status-card__metric-label">Learning materials</span>
-          <span class="status-card__metric-value">${metrics.competencies.learningMaterials}</span>
+          <span class="status-card__metric-label">Ready</span>
+          <span class="status-card__metric-value text-success">${metrics.competencies.ready}</span>
         </div>
         <div class="status-card__metric-row">
-          <span class="status-card__metric-label">Trainings</span>
-          <span class="status-card__metric-value">${metrics.competencies.trainings}</span>
-        </div>
-        <div class="status-card__metric-row">
-          <span class="status-card__metric-label">Champion programs</span>
-          <span class="status-card__metric-value">${metrics.competencies.championPrograms}</span>
+          <span class="status-card__metric-label">Gaps</span>
+          <span class="status-card__metric-value ${metrics.competencies.gaps > 0 ? 'text-warning' : ''}">${metrics.competencies.gaps}</span>
         </div>
       </div>
-      <div class="progress progress--success">
-        <div class="progress__fill" style="width: ${Math.min(100, metrics.competencies.total * 15)}%"></div>
-      </div>
-    </div>
-
-    <!-- Governance -->
-    <div class="card">
-      <div class="status-card__top">
-        <div class="metric">
-          <span class="metric__value">${metrics.governance.total}</span>
-          <span class="metric__label">AI Inventory</span>
-        </div>
-        <div class="card__icon card__icon--warning">${Icons.governance}</div>
-      </div>
-      <div class="status-card__metrics">
-        <div class="status-card__metric-row">
-          <span class="status-card__metric-label"><span class="status-dot status-dot--green"></span> Approved</span>
-          <span class="status-card__metric-value">${metrics.governance.green}</span>
-        </div>
-        <div class="status-card__metric-row">
-          <span class="status-card__metric-label"><span class="status-dot status-dot--yellow"></span> In progress</span>
-          <span class="status-card__metric-value">${metrics.governance.yellow}</span>
-        </div>
-        <div class="status-card__metric-row">
-          <span class="status-card__metric-label"><span class="status-dot status-dot--white"></span> Not assessed</span>
-          <span class="status-card__metric-value">${metrics.governance.white}</span>
-        </div>
-      </div>
-      <div class="progress ${metrics.governance.total > 0 && metrics.governance.green / metrics.governance.total > 0.5 ? 'progress--success' : 'progress--warning'}">
-        <div class="progress__fill" style="width: ${metrics.governance.total > 0 ? (metrics.governance.green / metrics.governance.total * 100) : 0}%"></div>
+      <div class="progress ${metrics.competencies.total > 0 && metrics.competencies.ready / metrics.competencies.total > 0.7 ? 'progress--success' : 'progress--warning'}">
+        <div class="progress__fill" style="width: ${metrics.competencies.total > 0 ? (metrics.competencies.ready / metrics.competencies.total * 100) : 0}%"></div>
       </div>
     </div>
   `;

@@ -4,7 +4,6 @@
    ============================================================ */
 
 const DataFormatOptions = ['PDF', 'Word', 'Excel', 'CSV', 'JSON', 'XML', 'Images', 'Source Code', 'Time-Series Data', 'Database Tables', 'Other'];
-const DataStorageOptions = ['Local File System', 'Network File System', 'Git', 'Database', 'Cloud Storage', 'PLM', 'ALM', 'Other Enterprise System'];
 
 const ReadinessDimensions = [
   { key: 'exists', label: 'Exists' },
@@ -23,17 +22,50 @@ function isFullyReady(ds) {
   return ds.readiness.exists === 'yes' && ds.readiness.available === 'yes' && ds.readiness.accessible === 'yes';
 }
 
+// Text-based / machine-parseable formats (vs. binary/document formats like PDF, Word, Images)
+const TextFormats = ['CSV', 'JSON', 'XML', 'Source Code', 'Database Tables', 'Time-Series Data'];
+const DataStatusOrder = { red: 0, yellow: 1, green: 2 };
+
+function dataSourceStatus(ds) {
+  if (ds.readiness.available !== 'yes') return 'red';
+  return TextFormats.includes(ds.format) ? 'green' : 'yellow';
+}
+
+const DataColumns = [
+  { key: 'name', label: 'Name' },
+  { key: 'format', label: 'Format' },
+  { key: 'linked', label: 'Linked' },
+  { key: 'status', label: 'Status' }
+];
+
+const DataState = { sortField: 'status', sortDir: 'asc' };
+
+function sortDataRows(rows) {
+  const dir = DataState.sortDir === 'asc' ? 1 : -1;
+  const field = DataState.sortField;
+  return [...rows].sort((a, b) => {
+    if (field === 'name') return a.name.localeCompare(b.name) * dir;
+    if (field === 'format') return (a.format || '').localeCompare(b.format || '') * dir;
+    if (field === 'linked') return (a.linked.length - b.linked.length) * dir;
+    return (DataStatusOrder[a.status] - DataStatusOrder[b.status]) * dir;
+  });
+}
+
 function renderData(params, container) {
   const dataSources = Store.getDataSources().map(ds => ({
     ...ds,
-    linked: Store.getLinkedUseCases(ds.id)
+    linked: Store.getLinkedUseCases(ds.id),
+    status: dataSourceStatus(ds)
   }));
 
-  const ready = dataSources.filter(isFullyReady);
-  const gaps = dataSources.filter(ds => !isFullyReady(ds) && ds.linked.length > 0)
+  const ready = dataSources.filter(ds => ds.status === 'green');
+  const gaps = dataSources.filter(ds => ds.status !== 'green' && ds.linked.length > 0)
     .sort((a, b) => b.linked.length - a.linked.length);
 
   container.innerHTML = `
+    <div class="page-topbar">
+      <button class="btn-tips-icon" id="btn-tips" title="Tips &amp; Tricks"><img src="images/tipps.png" class="tips-icon" alt="Tips &amp; Tricks"/></button>
+    </div>
     <div class="page-header">
       <div class="page-header__left">
         <h1 class="page-header__title">Data</h1>
@@ -45,24 +77,9 @@ function renderData(params, container) {
     </div>
 
     <div class="dashboard-status" style="grid-template-columns: repeat(3, 1fr); margin-bottom: var(--space-8)">
-      <div class="card">
-        <div class="status-card__top">
-          <div class="metric"><span class="metric__value">${dataSources.length}</span><span class="metric__label">Data Sources</span></div>
-          <div class="card__icon card__icon--primary">${Icons.data}</div>
-        </div>
-      </div>
-      <div class="card">
-        <div class="status-card__top">
-          <div class="metric"><span class="metric__value text-success">${ready.length}</span><span class="metric__label">Fully Ready</span></div>
-          <div class="card__icon card__icon--success">${Icons.check}</div>
-        </div>
-      </div>
-      <div class="card">
-        <div class="status-card__top">
-          <div class="metric"><span class="metric__value ${gaps.length > 0 ? 'text-warning' : ''}">${gaps.length}</span><span class="metric__label">High-Leverage Gaps</span></div>
-          <div class="card__icon card__icon--warning">${Icons.alertTriangle}</div>
-        </div>
-      </div>
+      ${renderDataStatCard(dataSources.length, 'Data Sources')}
+      ${renderDataStatCard(ready.length, 'Fully Ready')}
+      ${renderDataStatCard(gaps.length, 'High-Leverage Gaps')}
     </div>
 
     ${gaps.length ? `
@@ -89,53 +106,77 @@ function renderData(params, container) {
           <p class="section__subtitle">${dataSources.length} unique data source${dataSources.length !== 1 ? 's' : ''}</p>
         </div>
       </div>
-      ${dataSources.length ? `<div class="data-grid">${dataSources.map(ds => renderDataSourceCard(ds)).join('')}</div>` : `
-        <div class="empty-state">
-          <div class="empty-state__icon">${Icons.data}</div>
-          <p class="empty-state__title">No data sources yet</p>
-          <p class="empty-state__text">Data sources appear here once linked from an AI use case's Data tab, or you can add one directly to pre-populate the catalog.</p>
-        </div>
-      `}
+      <div class="data-inventory" id="data-list">
+        ${dataSources.length ? `
+          <div class="data-row data-row--header">
+            ${DataColumns.map(c => `<span class="data-row__header-cell" data-sort="${c.key}">${c.label}${DataState.sortField === c.key ? (DataState.sortDir === 'asc' ? ' ▲' : ' ▼') : ''}</span>`).join('')}
+          </div>
+          ${sortDataRows(dataSources).map(ds => renderDataRow(ds)).join('')}
+        ` : `
+          <div class="empty-state">
+            <div class="empty-state__icon">${Icons.data}</div>
+            <p class="empty-state__title">No data sources yet</p>
+            <p class="empty-state__text">Data sources appear here once linked from an AI use case's Data tab, or you can add one directly to pre-populate the catalog.</p>
+          </div>
+        `}
+      </div>
     </div>
   `;
 
   bindDataEvents(container);
 }
 
-function readinessSummaryDots(ds) {
-  return ReadinessDimensions.map(dim => {
-    const val = ds.readiness[dim.key];
-    const cls = val === 'yes' ? 'status-dot--green' : val === 'partial' ? 'status-dot--yellow' : val === 'no' ? '' : 'status-dot--white';
-    const style = val === 'no' ? 'background:var(--danger)' : '';
-    return `<span class="status-dot ${cls}" style="${style}" title="${dim.label}: ${val || 'unknown'}"></span>`;
-  }).join('');
-}
-
-function renderDataSourceCard(ds) {
+function renderDataStatCard(value, label) {
   return `
-    <div class="card card--compact card--clickable data-source-card" data-ds-id="${ds.id}">
-      <div class="card__header">
-        <h4 class="card__title">${ds.name}</h4>
-        ${isFullyReady(ds) ? `<span class="badge badge--success">Ready</span>` : `<span class="badge badge--warning">Gap</span>`}
-      </div>
-      <p class="text-sm text-secondary mb-2">${ds.description || 'No description'}</p>
-      <div class="data-source-card__formats">
-        ${ds.format ? `<span class="tag">${ds.format}</span>` : ''}
-        ${ds.storageType ? `<span class="tag">${ds.storageType}</span>` : ''}
-      </div>
-      <div class="card__footer">
-        <div class="data-source-card__linked">
-          <span class="data-source-card__linked-count">${ds.linked.length}</span> linked use case${ds.linked.length !== 1 ? 's' : ''}
+    <div class="card">
+      <div class="status-card__top">
+        <div class="metric">
+          <span class="metric__value">${value}</span>
+          <span class="metric__label">${label}</span>
         </div>
-        <div style="display:flex;gap:4px">${readinessSummaryDots(ds)}</div>
       </div>
     </div>
   `;
 }
 
+const DataStatusTitles = {
+  red: 'Not available',
+  yellow: 'Available, but non-text format',
+  green: 'Available and text format'
+};
+
+function renderDataRow(ds) {
+  return `
+    <div class="data-row" data-ds-id="${ds.id}">
+      <div class="data-row__name-cell">
+        <div class="data-row__name">${ds.name}</div>
+        ${ds.description ? `<div class="data-row__desc">${ds.description}</div>` : ''}
+      </div>
+      <span class="data-row__cell">${ds.format || '—'}</span>
+      <span class="data-row__cell"><span class="data-row__linked-count">${ds.linked.length}</span> linked</span>
+      <span class="status-dot status-dot--${ds.status}" title="${DataStatusTitles[ds.status]}"></span>
+    </div>
+  `;
+}
+
 function bindDataEvents(container) {
+  container.querySelector('#btn-tips')?.addEventListener('click', () => openTipsModal('Data'));
+
   container.querySelector('#btn-add-data-source')?.addEventListener('click', () => {
-    showDataSourceFormModal(null, () => renderData({}, container));
+    showDataSourceFormModal(() => renderData({}, container));
+  });
+
+  container.querySelectorAll('.data-row__header-cell').forEach(cell => {
+    cell.addEventListener('click', () => {
+      const field = cell.dataset.sort;
+      if (DataState.sortField === field) {
+        DataState.sortDir = DataState.sortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        DataState.sortField = field;
+        DataState.sortDir = 'asc';
+      }
+      renderData({}, container);
+    });
   });
 
   container.querySelectorAll('[data-ds-id]').forEach(el => {
@@ -147,25 +188,22 @@ function bindDataEvents(container) {
   });
 }
 
-function openDataSourceDetail(dsId, container) {
+function openDataSourceDetail(dsId, container, refresh) {
   const ds = Store.getDataSource(dsId);
   if (!ds) return;
   const linked = Store.getLinkedUseCases(dsId);
+  const doRefresh = refresh || (() => renderData({}, container));
 
   const modalHandle = Modal.open({
-    title: ds.name,
+    title: 'Edit Data Source',
     size: 'lg',
     content: (body) => {
       body.innerHTML = `
-        <div class="form-row">
-          <div id="ds-name-group"></div>
-          <div id="ds-format-group"></div>
-        </div>
+        <div id="ds-name-group"></div>
         <div id="ds-desc-group"></div>
-        <div class="form-row">
-          <div id="ds-storage-group"></div>
-          <div id="ds-location-group"></div>
-        </div>
+        <div id="ds-available-group"></div>
+        <div id="ds-format-group"></div>
+        <div id="ds-location-group"></div>
         <div class="section" style="margin-bottom: var(--space-6)">
           <div class="section__header"><h3 class="section__title" style="font-size:var(--text-base)">Data Readiness</h3></div>
           <div class="readiness-grid" id="ds-readiness-grid"></div>
@@ -185,9 +223,9 @@ function openDataSourceDetail(dsId, container) {
       `;
 
       body.querySelector('#ds-name-group').replaceWith(FormHelper.createGroup({ label: 'Name', name: 'name', required: true, value: ds.name }));
-      body.querySelector('#ds-format-group').replaceWith(FormHelper.createGroup({ label: 'Format', name: 'format', type: 'select', options: DataFormatOptions, value: ds.format }));
       body.querySelector('#ds-desc-group').replaceWith(FormHelper.createGroup({ label: 'Description', name: 'description', type: 'textarea', value: ds.description }));
-      body.querySelector('#ds-storage-group').replaceWith(FormHelper.createGroup({ label: 'Storage / Location Type', name: 'storageType', type: 'select', options: DataStorageOptions, value: ds.storageType }));
+      body.querySelector('#ds-available-group').replaceWith(FormHelper.createGroup({ label: 'Available', name: 'available', type: 'select', options: DataAvailabilityOptions, value: ds.readiness.available || '' }));
+      body.querySelector('#ds-format-group').replaceWith(FormHelper.createGroup({ label: 'Format', name: 'format', type: 'select', options: DataFormatOptionsWithBlank, value: ds.format }));
       body.querySelector('#ds-location-group').replaceWith(FormHelper.createGroup({ label: 'Specific Location / Reference', name: 'location', value: ds.location, placeholder: 'e.g., repo URL, table name, share path' }));
 
       const grid = body.querySelector('#ds-readiness-grid');
@@ -218,7 +256,7 @@ function openDataSourceDetail(dsId, container) {
     footer: (footerEl) => {
       footerEl.innerHTML = `
         <button class="btn btn--danger" id="ds-delete" style="margin-right:auto">${Icons.trash} Delete</button>
-        <button class="btn btn--secondary" id="modal-cancel">Close</button>
+        <button class="btn btn--secondary" id="modal-cancel">Cancel</button>
         <button class="btn btn--primary" id="modal-save">${Icons.check} Save Changes</button>
       `;
       footerEl.querySelector('#modal-cancel').addEventListener('click', Modal.close);
@@ -230,17 +268,20 @@ function openDataSourceDetail(dsId, container) {
             Store.deleteDataSource(ds.id);
             Modal.close();
             Toast.success('Data source deleted');
-            renderData({}, container);
+            doRefresh();
           }
         });
       });
       footerEl.querySelector('#modal-save').addEventListener('click', () => {
         const values = FormHelper.getValues(document.querySelector('.modal__body'));
         if (!values.name) { Toast.warning('Name is required'); return; }
+        const available = values.available;
+        delete values.available;
         Store.updateDataSource(ds.id, values);
+        if (available) Store.updateDataSource(ds.id, { readiness: { available } });
         Modal.close();
         Toast.success('Data source saved');
-        renderData({}, container);
+        doRefresh();
       });
     }
   });
@@ -258,29 +299,38 @@ function renderReadinessItem(ds, dim) {
   `;
 }
 
-function showDataSourceFormModal(existing, onDone) {
-  const isEdit = !!existing;
+const DataAvailabilityOptions = [
+  { value: '', label: 'Unknown' },
+  { value: 'yes', label: 'Yes' },
+  { value: 'no', label: 'No' }
+];
+const DataFormatOptionsWithBlank = [{ value: '', label: '— Not set —' }, ...DataFormatOptions.map(f => ({ value: f, label: f }))];
+
+function showDataSourceFormModal(onDone) {
   Modal.open({
-    title: isEdit ? 'Edit Data Source' : 'Add Data Source',
+    title: 'Add Data Source',
     content: (body) => {
-      body.appendChild(FormHelper.createGroup({ label: 'Name', name: 'name', required: true, value: existing?.name || '', placeholder: 'e.g., Vehicle Telemetry, Source Code Repository' }));
-      body.appendChild(FormHelper.createGroup({ label: 'Description', name: 'description', type: 'textarea', value: existing?.description || '' }));
-      body.appendChild(FormHelper.createGroup({ label: 'Format', name: 'format', type: 'select', options: DataFormatOptions, value: existing?.format || DataFormatOptions[0] }));
-      body.appendChild(FormHelper.createGroup({ label: 'Storage / Location Type', name: 'storageType', type: 'select', options: DataStorageOptions, value: existing?.storageType || DataStorageOptions[0] }));
-      body.appendChild(FormHelper.createGroup({ label: 'Specific Location / Reference', name: 'location', value: existing?.location || '' }));
+      body.appendChild(FormHelper.createGroup({ label: 'Name', name: 'name', required: true, value: '', placeholder: 'e.g., Vehicle Telemetry, Source Code Repository' }));
+      body.appendChild(FormHelper.createGroup({ label: 'Description', name: 'description', type: 'textarea', value: '' }));
+      body.appendChild(FormHelper.createGroup({ label: 'Available', name: 'available', type: 'select', options: DataAvailabilityOptions, value: '' }));
+      body.appendChild(FormHelper.createGroup({ label: 'Format', name: 'format', type: 'select', options: DataFormatOptionsWithBlank, value: '' }));
+      body.appendChild(FormHelper.createGroup({ label: 'Specific Location / Reference', name: 'location', value: '', placeholder: 'e.g., repo URL, table name, share path' }));
     },
     footer: (footerEl) => {
       footerEl.innerHTML = `
         <button class="btn btn--secondary" id="modal-cancel">Cancel</button>
-        <button class="btn btn--primary" id="modal-save">${isEdit ? Icons.check : Icons.plus} ${isEdit ? 'Save Changes' : 'Add Data Source'}</button>
+        <button class="btn btn--primary" id="modal-save">${Icons.plus} Add Data Source</button>
       `;
       footerEl.querySelector('#modal-cancel').addEventListener('click', Modal.close);
       footerEl.querySelector('#modal-save').addEventListener('click', () => {
         const values = FormHelper.getValues(document.querySelector('.modal__body'));
         if (!values.name) { Toast.warning('Name is required'); return; }
-        const ds = isEdit ? Store.updateDataSource(existing.id, values) : Store.addDataSource(values);
+        const available = values.available;
+        delete values.available;
+        const ds = Store.addDataSource(values);
+        if (available) Store.updateDataSource(ds.id, { readiness: { available } });
         Modal.close();
-        Toast.success(isEdit ? 'Saved' : `"${ds.name}" added`);
+        Toast.success(`"${ds.name}" added`);
         if (onDone) onDone(ds);
       });
     }

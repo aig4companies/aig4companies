@@ -12,30 +12,54 @@ const RiskLevelOptions = [
 ];
 
 const GovStatusOrder = { white: 0, yellow: 1, green: 2 };
+const RiskLevelOrder = {};
+RiskLevelOptions.forEach((r, i) => { RiskLevelOrder[r.value] = i; });
+
+const GovernanceColumns = [
+  { key: 'name', label: 'Name' },
+  { key: 'type', label: 'Type' },
+  { key: 'risk', label: 'Risk' },
+  { key: 'status', label: 'Status' }
+];
+
+const GovernanceState = { sortField: 'status', sortDir: 'asc' };
+
+function sortGovernanceRows(rows) {
+  const dir = GovernanceState.sortDir === 'asc' ? 1 : -1;
+  const field = GovernanceState.sortField;
+  return [...rows].sort((a, b) => {
+    if (field === 'name') return a.name.localeCompare(b.name) * dir;
+    if (field === 'type') return a.type.localeCompare(b.type) * dir;
+    if (field === 'risk') return ((RiskLevelOrder[a.riskLevel] ?? 0) - (RiskLevelOrder[b.riskLevel] ?? 0)) * dir;
+    return (GovStatusOrder[a.governanceStatus] - GovStatusOrder[b.governanceStatus]) * dir;
+  });
+}
 
 function renderGovernance(params, container) {
   const inventory = Store.getAIInventory();
-  const sorted = [...inventory].sort((a, b) => GovStatusOrder[a.governanceStatus] - GovStatusOrder[b.governanceStatus]);
+  const sorted = sortGovernanceRows(inventory);
 
   const counts = { white: 0, yellow: 0, green: 0 };
   inventory.forEach(i => { counts[i.governanceStatus] = (counts[i.governanceStatus] || 0) + 1; });
 
   container.innerHTML = `
+    <div class="page-topbar">
+      <button class="btn-tips-icon" id="btn-tips" title="Tips &amp; Tricks — EU AI Act Guide"><img src="images/tipps.png" class="tips-icon" alt="Tips &amp; Tricks"/></button>
+    </div>
     <div class="page-header">
       <div class="page-header__left">
         <h1 class="page-header__title">Governance</h1>
         <p class="page-header__subtitle">EU AI Act / AI Inventory — every AI use case from the portfolio, plus governance-only entries</p>
       </div>
       <div class="page-header__actions">
-        <button class="btn btn--secondary" id="btn-eu-act-info" title="EU AI Act — key dates &amp; FAQ">${Icons.info} EU AI Act Guide</button>
         <button class="btn btn--primary" id="btn-add-gov-item">${Icons.plus} Add Governance-only AI Use</button>
       </div>
     </div>
 
     <div class="dashboard-status" style="grid-template-columns: repeat(3, 1fr); margin-bottom: var(--space-8)">
-      ${renderStatusSummaryCard('white', 'Not Assessed', counts.white, 'Process not yet started')}
-      ${renderStatusSummaryCard('yellow', 'In Progress', counts.yellow, 'Assessment/approval in progress or outstanding requirements')}
-      ${renderStatusSummaryCard('green', 'Approved', counts.green, 'Governance requirements completed for the relevant stage')}
+      ${renderDataStatCard(counts.white, 'Not Assessed')}
+      ${renderDataStatCard(counts.yellow, 'In Progress')}
+      ${renderDataStatCard(counts.green, 'Approved')}
     </div>
 
     <div class="section">
@@ -46,7 +70,12 @@ function renderGovernance(params, container) {
         </div>
       </div>
       <div class="governance-inventory" id="governance-list">
-        ${sorted.length ? sorted.map(item => renderGovernanceRow(item)).join('') : `
+        ${sorted.length ? `
+          <div class="governance-row governance-row--header">
+            ${GovernanceColumns.map(c => `<span class="governance-row__header-cell" data-sort="${c.key}">${c.label}${GovernanceState.sortField === c.key ? (GovernanceState.sortDir === 'asc' ? ' ▲' : ' ▼') : ''}</span>`).join('')}
+          </div>
+          ${sorted.map(item => renderGovernanceRow(item)).join('')}
+        ` : `
           <div class="empty-state">
             <div class="empty-state__icon">${Icons.governance}</div>
             <p class="empty-state__title">No AI use cases yet</p>
@@ -58,20 +87,6 @@ function renderGovernance(params, container) {
   `;
 
   bindGovernanceEvents(container);
-}
-
-function renderStatusSummaryCard(status, label, count, desc) {
-  return `
-    <div class="card">
-      <div class="status-card__top">
-        <div class="metric">
-          <span class="metric__value">${count}</span>
-          <span class="metric__label"><span class="status-dot status-dot--${status}"></span> ${label}</span>
-        </div>
-      </div>
-      <p class="text-xs text-tertiary">${desc}</p>
-    </div>
-  `;
 }
 
 function sourceBadge(item) {
@@ -124,10 +139,23 @@ function runEUAIAssess(itemId, itemType, existingAssessment, container) {
 }
 
 function bindGovernanceEvents(container) {
-  container.querySelector('#btn-eu-act-info')?.addEventListener('click', () => openEUAIActInfoModal());
+  container.querySelector('#btn-tips')?.addEventListener('click', () => openEUAIActInfoModal());
 
   container.querySelector('#btn-add-gov-item')?.addEventListener('click', () => {
     showGovernanceItemModal(null, () => renderGovernance({}, container));
+  });
+
+  container.querySelectorAll('.governance-row__header-cell').forEach(cell => {
+    cell.addEventListener('click', () => {
+      const field = cell.dataset.sort;
+      if (GovernanceState.sortField === field) {
+        GovernanceState.sortDir = GovernanceState.sortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        GovernanceState.sortField = field;
+        GovernanceState.sortDir = 'asc';
+      }
+      renderGovernance({}, container);
+    });
   });
 
   container.querySelectorAll('.btn-assess-euai').forEach(btn => {

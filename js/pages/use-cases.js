@@ -11,8 +11,8 @@ const DETAIL_TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'business-case', label: 'Business Case' },
   { key: 'data', label: 'Data' },
-  { key: 'kpis', label: 'KPIs' },
-  { key: 'governance', label: 'Governance' }
+  { key: 'competencies', label: 'Competencies' },
+  { key: 'kpis', label: 'KPIs' }
 ];
 
 const KPI_CATEGORIES = ['Financial', 'Productivity', 'Speed', 'Quality', 'Adoption', 'AI Performance', 'Customer/Product'];
@@ -38,6 +38,9 @@ function renderUseCasesList(container) {
   const savingOpportunities = Store.getSavingOpportunities();
 
   container.innerHTML = `
+    <div class="page-topbar">
+      <button class="btn-tips-icon" id="btn-tips" title="Tips &amp; Tricks"><img src="images/tipps.png" class="tips-icon" alt="Tips &amp; Tricks"/></button>
+    </div>
     <div class="page-header">
       <div class="page-header__left">
         <h1 class="page-header__title">Use Cases</h1>
@@ -51,7 +54,7 @@ function renderUseCasesList(container) {
           <button class="btn btn--primary btn--sm" id="btn-add-product-opportunity">${Icons.plus} Add Opportunity</button>
         </div>
         <div class="split-view__panel-body">
-          ${productOpportunities.length ? `<ul class="tree">${productOpportunities.map(p => renderOpportunityRow(p, 'product')).join('')}</ul>` : emptyTreeState('No product opportunities yet', 'Add one to start mapping AI-enabled product opportunities.')}
+          ${productOpportunities.length ? renderOpportunityTable(productOpportunities, 'product') : emptyTreeState('No product opportunities yet', 'Add one to start mapping AI-enabled product opportunities.')}
         </div>
       </div>
       <div class="split-view__panel savings-panel">
@@ -63,7 +66,7 @@ function renderUseCasesList(container) {
           </div>
         </div>
         <div class="split-view__panel-body">
-          ${savingOpportunities.length ? `<ul class="tree">${savingOpportunities.map(s => renderOpportunityRow(s, 'internal')).join('')}</ul>` : emptyTreeState('No saving opportunities yet', 'Add one to start mapping where organizational effort goes.')}
+          ${savingOpportunities.length ? renderOpportunityTable(savingOpportunities, 'internal') : emptyTreeState('No saving opportunities yet', 'Add one to start mapping where organizational effort goes.')}
         </div>
       </div>
     </div>
@@ -82,20 +85,64 @@ function emptyTreeState(title, text) {
   `;
 }
 
+const UseCasesListState = {
+  product: { sortField: 'name', sortDir: 'asc' },
+  internal: { sortField: 'name', sortDir: 'asc' }
+};
+
+function sortOpportunityRows(items, side) {
+  const state = UseCasesListState[side];
+  const dir = state.sortDir === 'asc' ? 1 : -1;
+  const field = state.sortField;
+  return [...items].sort((a, b) => {
+    if (field === 'name') return a.name.localeCompare(b.name) * dir;
+    if (field === 'group') {
+      const ga = (side === 'product' ? a.productLine : a.discipline) || '';
+      const gb = (side === 'product' ? b.productLine : b.discipline) || '';
+      return ga.localeCompare(gb) * dir;
+    }
+    return (GovStatusOrder[a.governanceStatus || 'white'] - GovStatusOrder[b.governanceStatus || 'white']) * dir;
+  });
+}
+
+function renderOpportunityTable(items, side) {
+  const state = UseCasesListState[side];
+  const columns = [
+    { key: 'name', label: 'Name' },
+    { key: 'group', label: side === 'product' ? 'Product Line' : 'Discipline' },
+    { key: 'governance', label: 'Governance' }
+  ];
+  return `
+    <div class="row-table-wrap">
+      <table class="row-table">
+        <thead>
+          <tr>
+            ${columns.map(c => `<th data-sort="${c.key}" data-side="${side}">${c.label}${state.sortField === c.key ? (state.sortDir === 'asc' ? ' ▲' : ' ▼') : ''}</th>`).join('')}
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          ${sortOpportunityRows(items, side).map(item => renderOpportunityRow(item, side)).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
 function renderOpportunityRow(item, side) {
   const groupText = side === 'product' ? item.productLine : item.discipline;
   return `
-    <li class="tree-item">
-      <div class="tree-item__row" data-navigate="${side}" data-id="${item.id}">
-        <span class="tree-item__icon">${side === 'product' ? Icons.star : Icons.zap}</span>
-        <span class="tree-item__label">${item.name}</span>
-        ${groupText ? `<span class="tree-item__meta">${groupText}</span>` : ''}
-        <span class="status-dot status-dot--${item.governanceStatus || 'white'}" title="Governance"></span>
-        <span class="tree-item__actions">
-          <button class="btn btn--icon btn--sm" data-action="delete-opportunity" data-side="${side}" data-id="${item.id}" title="Delete">${Icons.trash}</button>
-        </span>
-      </div>
-    </li>
+    <tr class="row-table-clickable" data-navigate="${side}" data-id="${item.id}">
+      <td class="row-table-td--name"><span class="tree-item__icon">${side === 'product' ? Icons.star : Icons.zap}</span>${item.name}</td>
+      <td>${groupText || '—'}</td>
+      <td><span class="status-dot status-dot--${item.governanceStatus || 'white'}" title="Governance"></span></td>
+      <td class="row-table-td--actions">
+        <div class="row-table-actions">
+          <button class="btn btn--ghost btn--icon btn--sm btn-edit-opportunity" data-side="${side}" data-id="${item.id}" title="Edit">${Icons.edit}</button>
+          <button class="btn btn--ghost btn--icon btn--sm" data-action="delete-opportunity" data-side="${side}" data-id="${item.id}" title="Delete">${Icons.trash}</button>
+        </div>
+      </td>
+    </tr>
   `;
 }
 
@@ -112,11 +159,33 @@ function bindUseCasesListEvents(container) {
   });
 
   container.querySelector('#btn-typical-opportunities')?.addEventListener('click', () => showTypicalOpportunitiesModal(container));
+  container.querySelector('#btn-tips')?.addEventListener('click', () => openTipsModal('Use Cases'));
+
+  container.querySelectorAll('.row-table th[data-sort]').forEach(cell => {
+    cell.addEventListener('click', () => {
+      const { sort: field, side } = cell.dataset;
+      const state = UseCasesListState[side];
+      if (state.sortField === field) {
+        state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        state.sortField = field;
+        state.sortDir = 'asc';
+      }
+      renderUseCasesList(container);
+    });
+  });
 
   container.querySelectorAll('[data-navigate]').forEach(row => {
     row.addEventListener('click', () => {
       const { navigate, id } = row.dataset;
       Router.navigate(`/use-case/${navigate}/${id}`);
+    });
+  });
+
+  container.querySelectorAll('.btn-edit-opportunity').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      Router.navigate(`/use-case/${btn.dataset.side}/${btn.dataset.id}`);
     });
   });
 
@@ -322,7 +391,9 @@ function getUseCaseAdapter(params) {
       breadcrumb: item.productLine || '',
       update: (data) => Store.updateProductOpportunity(id, data),
       linkData: (dsId) => Store.linkDataSource(id, dsId, 'product'),
-      unlinkData: (dsId) => Store.unlinkDataSource(id, dsId)
+      unlinkData: (dsId) => Store.unlinkDataSource(id, dsId),
+      linkCompetency: (compId) => Store.linkCompetency(id, compId, 'product'),
+      unlinkCompetency: (compId) => Store.unlinkCompetency(id, compId)
     };
   }
   const item = Store.getSavingOpportunity(id);
@@ -333,7 +404,9 @@ function getUseCaseAdapter(params) {
     breadcrumb: item.discipline || '',
     update: (data) => Store.updateSavingOpportunity(id, data),
     linkData: (dsId) => Store.linkDataSource(id, dsId, 'internal'),
-    unlinkData: (dsId) => Store.unlinkDataSource(id, dsId)
+    unlinkData: (dsId) => Store.unlinkDataSource(id, dsId),
+    linkCompetency: (compId) => Store.linkCompetency(id, compId, 'internal'),
+    unlinkCompetency: (compId) => Store.unlinkCompetency(id, compId)
   };
 }
 
@@ -380,8 +453,8 @@ function renderTabContent(tab, adapter) {
     case 'overview': return renderOverviewTab(adapter);
     case 'business-case': return renderBusinessCaseTab(adapter);
     case 'data': return renderDataTab(adapter);
+    case 'competencies': return renderCompetenciesTab(adapter);
     case 'kpis': return renderKPIsTab(adapter);
-    case 'governance': return renderGovernanceTab(adapter);
     default: return '';
   }
 }
@@ -401,8 +474,8 @@ function bindDetailEvents(container, params, adapter) {
     case 'overview': bindOverviewEvents(container, adapter, refresh); break;
     case 'business-case': bindBusinessCaseEvents(container, adapter, refresh); break;
     case 'data': bindDataTabEvents(container, adapter, refresh); break;
+    case 'competencies': bindCompetenciesTabEvents(container, adapter, refresh); break;
     case 'kpis': bindKPIsEvents(container, adapter, refresh); break;
-    case 'governance': bindGovernanceTabEvents(container, adapter, refresh); break;
   }
 }
 
@@ -411,6 +484,7 @@ function bindDetailEvents(container, params, adapter) {
 function renderOverviewTab(adapter) {
   const { item, type } = adapter;
   const dataCount = item.requiredDataSources.length;
+  const competencyCount = (item.requiredCompetencies || []).length;
   const effort = item.implementation?.totalEffort || 0;
   const solutionCount = item.thirdPartySolutions?.length || 0;
   const kpiCount = item.kpis?.length || 0;
@@ -421,6 +495,7 @@ function renderOverviewTab(adapter) {
   return `
     <div class="uc-detail__meta">
       <div class="uc-detail__meta-item"><span class="uc-detail__meta-label">Data Sources</span><span class="uc-detail__meta-value">${dataCount}</span></div>
+      <div class="uc-detail__meta-item"><span class="uc-detail__meta-label">Competencies</span><span class="uc-detail__meta-value">${competencyCount}</span></div>
       <div class="uc-detail__meta-item"><span class="uc-detail__meta-label">Implementation Effort</span><span class="uc-detail__meta-value">${effort > 0 ? effort + ' PM' : '—'}</span></div>
       <div class="uc-detail__meta-item"><span class="uc-detail__meta-label">Solutions Considered</span><span class="uc-detail__meta-value">${solutionCount}</span></div>
       <div class="uc-detail__meta-item"><span class="uc-detail__meta-label">KPIs Defined</span><span class="uc-detail__meta-value">${kpiCount}</span></div>
@@ -619,35 +694,128 @@ function bindBusinessCaseEvents(container, adapter, refresh) {
 function renderDataTab(adapter) {
   const { item } = adapter;
   const linked = item.requiredDataSources.map(id => Store.getDataSource(id)).filter(Boolean);
-  const available = Store.getDataSources().filter(ds => !item.requiredDataSources.includes(ds.id));
   return `
     <div class="card">
       <div class="card__header"><h3 class="card__title">Required Data Sources</h3></div>
-      <div style="display:flex; flex-wrap:wrap; gap:var(--space-2); margin-bottom:var(--space-5)">
-        ${linked.length ? linked.map(ds => `<span class="tag tag--removable">${ds.name}<span class="tag__remove" data-unlink="${ds.id}">${Icons.close}</span></span>`).join('') : '<p class="text-sm text-muted">No data sources linked yet. A serious business case should identify what data this depends on.</p>'}
+
+      ${linked.length ? `
+      <div class="row-table-wrap">
+        <table class="row-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Format</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${linked.map(ds => renderLinkedDataSourceRow(ds)).join('')}
+          </tbody>
+        </table>
       </div>
-      <div style="display:flex; gap:var(--space-3)">
-        <select id="link-existing-ds" style="flex:1">
-          <option value="">${available.length ? 'Select an existing data source…' : 'No other data sources available'}</option>
-          ${available.map(ds => `<option value="${ds.id}">${ds.name}</option>`).join('')}
-        </select>
-        <button class="btn btn--secondary btn--sm" id="btn-link-existing" ${available.length ? '' : 'disabled'}>${Icons.link} Link</button>
-        <button class="btn btn--primary btn--sm" id="btn-new-ds">${Icons.plus} New Data Source</button>
-      </div>
+      ` : '<p class="text-sm text-muted mb-4">No data sources linked yet. A serious business case should identify what data this depends on.</p>'}
+
+      <button class="btn btn--add mt-4" id="btn-new-ds">${Icons.plus} Add Data Source</button>
     </div>
   `;
 }
 
+function renderLinkedDataSourceRow(ds) {
+  const status = dataSourceStatus(ds);
+  return `
+    <tr>
+      <td class="row-table-td--name">${ds.name}</td>
+      <td>${ds.format || '—'}</td>
+      <td><span class="status-dot status-dot--${status}" title="${DataStatusTitles[status]}"></span></td>
+      <td class="row-table-td--actions">
+        <div class="row-table-actions">
+          <button class="btn btn--ghost btn--icon btn--sm btn-edit-ds" data-id="${ds.id}" title="Edit">${Icons.edit}</button>
+          <button class="btn btn--ghost btn--icon btn--sm btn-unlink-ds" data-id="${ds.id}" title="Unlink">${Icons.close}</button>
+        </div>
+      </td>
+    </tr>
+  `;
+}
+
 function bindDataTabEvents(container, adapter, refresh) {
-  container.querySelectorAll('[data-unlink]').forEach(el => {
-    el.addEventListener('click', () => { adapter.unlinkData(el.dataset.unlink); refresh(); });
+  container.querySelectorAll('.btn-edit-ds').forEach(btn => {
+    btn.addEventListener('click', () => openDataSourceDetail(btn.dataset.id, container, refresh));
   });
-  container.querySelector('#btn-link-existing')?.addEventListener('click', () => {
-    const sel = container.querySelector('#link-existing-ds');
-    if (sel.value) { adapter.linkData(sel.value); Toast.success('Data source linked'); refresh(); }
+  container.querySelectorAll('.btn-unlink-ds').forEach(btn => {
+    btn.addEventListener('click', () => { adapter.unlinkData(btn.dataset.id); refresh(); });
   });
   container.querySelector('#btn-new-ds')?.addEventListener('click', () => {
-    showDataSourceFormModal(null, (ds) => { adapter.linkData(ds.id); refresh(); });
+    showDataSourceFormModal((ds) => { adapter.linkData(ds.id); refresh(); });
+  });
+}
+
+/* ── Competencies Tab ── */
+
+function renderCompetenciesTab(adapter) {
+  const { item } = adapter;
+  const required = item.requiredCompetencies || [];
+  const linked = required.map(id => Store.getCompetency(id)).filter(Boolean);
+
+  return `
+    <div class="card">
+      <div class="card__header"><h3 class="card__title">Required Competencies</h3></div>
+
+      ${linked.length ? `
+      <div class="row-table-wrap">
+        <table class="row-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${linked.map(c => renderLinkedCompetencyRow(c)).join('')}
+          </tbody>
+        </table>
+      </div>
+      ` : '<p class="text-sm text-muted mb-4">No competencies linked yet. Identify the skills, training or champion support this use case depends on.</p>'}
+
+      <button class="btn btn--add mt-4" id="btn-new-comp">${Icons.plus} Add Competency</button>
+    </div>
+  `;
+}
+
+function renderLinkedCompetencyRow(c) {
+  const readiness = c.readinessStatus || 'white';
+  return `
+    <tr>
+      <td class="row-table-td--name">${c.name}</td>
+      <td><span class="status-dot status-dot--${readiness}" title="Readiness: ${CompetencyReadinessLabels[readiness]}"></span></td>
+      <td class="row-table-td--actions">
+        <div class="row-table-actions">
+          <button class="btn btn--ghost btn--icon btn--sm btn-edit-comp" data-id="${c.id}" title="Edit">${Icons.edit}</button>
+          <button class="btn btn--ghost btn--icon btn--sm btn-unlink-comp" data-id="${c.id}" title="Unlink">${Icons.close}</button>
+        </div>
+      </td>
+    </tr>
+  `;
+}
+
+function bindCompetenciesTabEvents(container, adapter, refresh) {
+  container.querySelectorAll('.btn-edit-comp').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const item = Store.getCompetency(btn.dataset.id);
+      if (item) showItemModal(item, () => refresh());
+    });
+  });
+  container.querySelectorAll('.btn-unlink-comp').forEach(btn => {
+    btn.addEventListener('click', () => {
+      adapter.unlinkCompetency(btn.dataset.id);
+      refresh();
+    });
+  });
+  container.querySelector('#btn-new-comp')?.addEventListener('click', () => {
+    showItemModal(null, (created) => {
+      if (created) { adapter.linkCompetency(created.id); refresh(); }
+    });
   });
 }
 
@@ -677,7 +845,7 @@ function openSolutionModalWithDraft(caseName, isEdit, draft, onSave) {
   let sourcing = draft.sourcing === 'In-house' ? 'In-house' : '3rd party';
 
   Modal.open({
-    title: `${isEdit ? 'Edit solution' : 'Add solution'} — ${caseName}`,
+    title: `${isEdit ? 'Edit Solution' : 'Add Solution'} — ${caseName}`,
     content: (body) => {
       modalBodyEl = body;
       body.innerHTML = `
@@ -875,29 +1043,3 @@ function showKPIModal(existing, onSave) {
   });
 }
 
-/* ── Governance Tab ── */
-
-function renderGovernanceTab(adapter) {
-  const { item } = adapter;
-  const status = item.governanceStatus || 'white';
-  return `
-    <div class="card">
-      <div class="card__header"><h3 class="card__title">Governance Status</h3></div>
-      <p class="text-sm text-secondary mb-4">This use case is automatically listed in the AI Inventory (Governance module).</p>
-      <div style="display:flex; gap:var(--space-3)">
-        ${['white', 'yellow', 'green'].map(s => `
-          <button class="btn ${status === s ? 'btn--primary' : 'btn--secondary'} gov-status-btn" data-status="${s}">
-            <span class="status-dot status-dot--${s}"></span> ${GovernanceLabels[s].label}
-          </button>
-        `).join('')}
-      </div>
-      <p class="text-xs text-muted mt-4">${Icons.info} White = not yet assessed. Yellow = assessment/approval in progress or outstanding requirements. Green = governance requirements completed for the relevant stage.</p>
-    </div>
-  `;
-}
-
-function bindGovernanceTabEvents(container, adapter, refresh) {
-  container.querySelectorAll('.gov-status-btn').forEach(btn => {
-    btn.addEventListener('click', () => { adapter.update({ governanceStatus: btn.dataset.status }); refresh(); });
-  });
-}

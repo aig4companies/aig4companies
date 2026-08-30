@@ -20,11 +20,7 @@ const Store = (() => {
     productOpportunities: [],
     savingOpportunities: [],
     dataSources: [],
-    competencies: {
-      learningMaterials: [],
-      trainings: [],
-      championPrograms: []
-    },
+    competencies: [],
     governance: {
       additionalAiUses: []
     }
@@ -58,6 +54,26 @@ const Store = (() => {
       });
       parsed.savingOpportunities = savingOpportunities;
       delete parsed.activities;
+    }
+    // Collapses the old Learning Material / Training / Champion Program 3-way
+    // competency split into one flat list (removed 2026-08-30 — competencies
+    // are no longer typed), and flattens each opportunity's
+    // requiredCompetencies from [{colKey,id}] to plain [id]. No-op once
+    // already migrated.
+    if (parsed.competencies && !Array.isArray(parsed.competencies)) {
+      const old = parsed.competencies;
+      parsed.competencies = [
+        ...(old.learningMaterials || []),
+        ...(old.trainings || []),
+        ...(old.championPrograms || [])
+      ];
+      ['productOpportunities', 'savingOpportunities'].forEach(key => {
+        (parsed[key] || []).forEach(item => {
+          if (Array.isArray(item.requiredCompetencies)) {
+            item.requiredCompetencies = item.requiredCompetencies.map(r => (r && typeof r === 'object') ? r.id : r);
+          }
+        });
+      });
     }
     return parsed;
   }
@@ -156,6 +172,7 @@ const Store = (() => {
         thirdPartySolutions: [],
         selectedSolutionIndex: null,
         requiredDataSources: [],
+        requiredCompetencies: [],
         kpis: [],
         governanceStatus: 'white',
         riskLevel: data.riskLevel || 'not-assessed',
@@ -213,6 +230,7 @@ const Store = (() => {
         thirdPartySolutions: [],
         selectedSolutionIndex: null,
         requiredDataSources: [],
+        requiredCompetencies: [],
         kpis: [],
         governanceStatus: 'white',
         riskLevel: data.riskLevel || 'not-assessed',
@@ -347,64 +365,75 @@ const Store = (() => {
     // ── Competencies ──
     getCompetencies() { return JSON.parse(JSON.stringify(state.competencies)); },
 
-    addLearningMaterial(data) {
-      const item = { id: generateId(), name: data.name || '', description: data.description || '', url: data.url || '', type: data.type || 'general' };
-      state.competencies.learningMaterials.push(item);
+    getCompetency(id) {
+      return JSON.parse(JSON.stringify(state.competencies.find(c => c.id === id) || null));
+    },
+
+    addCompetency(data) {
+      const item = {
+        id: generateId(),
+        name: data.name || 'New Competency',
+        description: data.description || '',
+        readinessStatus: data.readinessStatus || 'white'
+      };
+      state.competencies.push(item);
       saveState();
       emit('competencies-changed');
       return item;
     },
 
-    updateLearningMaterial(id, data) {
-      const item = state.competencies.learningMaterials.find(i => i.id === id);
+    updateCompetency(id, data) {
+      const item = state.competencies.find(i => i.id === id);
       if (item) { Object.assign(item, data); saveState(); emit('competencies-changed'); }
       return item;
     },
 
-    deleteLearningMaterial(id) {
-      state.competencies.learningMaterials = state.competencies.learningMaterials.filter(i => i.id !== id);
+    deleteCompetency(id) {
+      this._unlinkCompetencyFromUseCases(id);
+      state.competencies = state.competencies.filter(i => i.id !== id);
       saveState();
       emit('competencies-changed');
     },
 
-    addTraining(data) {
-      const item = { id: generateId(), name: data.name || '', description: data.description || '', audience: data.audience || '', duration: data.duration || '', status: data.status || 'planned' };
-      state.competencies.trainings.push(item);
+    // Link/unlink competencies to use cases
+    linkCompetency(useCaseId, competencyId, useCaseType) {
+      const list = useCaseType === 'product' ? state.productOpportunities : state.savingOpportunities;
+      const item = list.find(i => i.id === useCaseId);
+      if (item) {
+        item.requiredCompetencies = item.requiredCompetencies || [];
+        if (!item.requiredCompetencies.includes(competencyId)) {
+          item.requiredCompetencies.push(competencyId);
+        }
+      }
       saveState();
       emit('competencies-changed');
-      return item;
+      emit('product-opportunities-changed');
+      emit('saving-opportunities-changed');
     },
 
-    updateTraining(id, data) {
-      const item = state.competencies.trainings.find(i => i.id === id);
-      if (item) { Object.assign(item, data); saveState(); emit('competencies-changed'); }
-      return item;
-    },
-
-    deleteTraining(id) {
-      state.competencies.trainings = state.competencies.trainings.filter(i => i.id !== id);
+    unlinkCompetency(useCaseId, competencyId) {
+      const item = state.productOpportunities.find(i => i.id === useCaseId) || state.savingOpportunities.find(i => i.id === useCaseId);
+      if (item) {
+        item.requiredCompetencies = (item.requiredCompetencies || []).filter(id => id !== competencyId);
+      }
       saveState();
       emit('competencies-changed');
     },
 
-    addChampionProgram(data) {
-      const item = { id: generateId(), name: data.name || '', description: data.description || '', scope: data.scope || '', participants: data.participants || 0 };
-      state.competencies.championPrograms.push(item);
-      saveState();
-      emit('competencies-changed');
-      return item;
-    },
-
-    updateChampionProgram(id, data) {
-      const item = state.competencies.championPrograms.find(i => i.id === id);
-      if (item) { Object.assign(item, data); saveState(); emit('competencies-changed'); }
-      return item;
-    },
-
-    deleteChampionProgram(id) {
-      state.competencies.championPrograms = state.competencies.championPrograms.filter(i => i.id !== id);
-      saveState();
-      emit('competencies-changed');
+    // Get all use cases that reference a competency item
+    getLinkedUseCasesForCompetency(competencyId) {
+      const linked = [];
+      state.productOpportunities.forEach(item => {
+        if ((item.requiredCompetencies || []).includes(competencyId)) {
+          linked.push({ id: item.id, name: item.name, type: 'product', parentName: item.productLine || '' });
+        }
+      });
+      state.savingOpportunities.forEach(item => {
+        if ((item.requiredCompetencies || []).includes(competencyId)) {
+          linked.push({ id: item.id, name: item.name, type: 'internal', parentName: item.discipline || '' });
+        }
+      });
+      return linked;
     },
 
     // ── Governance ──
@@ -486,8 +515,8 @@ const Store = (() => {
         return r.exists === 'yes' && r.available === 'yes' && r.accessible === 'yes';
       });
 
-      // Competency count
-      const totalCompetencies = competencies.learningMaterials.length + competencies.trainings.length + competencies.championPrograms.length;
+      // Competency readiness
+      const readyCompetencies = competencies.filter(c => (c.readinessStatus || 'white') === 'green');
 
       // Governance
       const allInventory = this.getAIInventory();
@@ -509,10 +538,9 @@ const Store = (() => {
           gaps: dataSources.length - readyData.length
         },
         competencies: {
-          total: totalCompetencies,
-          learningMaterials: competencies.learningMaterials.length,
-          trainings: competencies.trainings.length,
-          championPrograms: competencies.championPrograms.length
+          total: competencies.length,
+          ready: readyCompetencies.length,
+          gaps: competencies.length - readyCompetencies.length
         },
         governance: {
           total: allInventory.length,
@@ -535,6 +563,15 @@ const Store = (() => {
       });
       state.savingOpportunities.forEach(item => {
         item.requiredDataSources = item.requiredDataSources.filter(id => id !== dataSourceId);
+      });
+    },
+
+    _unlinkCompetencyFromUseCases(competencyId) {
+      state.productOpportunities.forEach(item => {
+        item.requiredCompetencies = (item.requiredCompetencies || []).filter(id => id !== competencyId);
+      });
+      state.savingOpportunities.forEach(item => {
+        item.requiredCompetencies = (item.requiredCompetencies || []).filter(id => id !== competencyId);
       });
     },
 

@@ -96,6 +96,28 @@ const Modal = (() => {
   return { open, close, confirm };
 })();
 
+// ── Tips & Tricks modal (shared trigger for the page-header tips icon) ──
+// Pages with real tip content wire their own button to something else
+// (e.g. Governance's EU AI Act Guide); this generic version is for pages
+// that don't have page-specific tip content yet.
+function openTipsModal(pageTitle) {
+  Modal.open({
+    title: `${pageTitle} — Tips & Tricks`,
+    content: (body) => {
+      body.innerHTML = `
+        <div style="text-align:center; padding: var(--space-6) 0;">
+          <img src="images/tipps.png" class="tips-icon tips-icon--lg" alt="Practical tips" style="margin: 0 auto var(--space-4);"/>
+          <p class="text-sm text-muted">No tips yet.</p>
+        </div>
+      `;
+    },
+    footer: (footerEl) => {
+      footerEl.innerHTML = `<button class="btn btn--secondary" id="modal-cancel">Close</button>`;
+      footerEl.querySelector('#modal-cancel').addEventListener('click', Modal.close);
+    }
+  });
+}
+
 // ── Toast System ──
 const Toast = (() => {
   let container = null;
@@ -226,8 +248,8 @@ function formatPercent(num) {
 // ── Utility: Status Labels ──
 const StatusLabels = {
   'identified': { label: 'Identified', class: 'badge--neutral' },
-  'data-ready': { label: 'Data Ready', class: 'badge--primary' },
   'governance-ready': { label: 'Governance Ready', class: 'badge--accent' },
+  'data-ready': { label: 'Data Ready', class: 'badge--primary' },
   'competencies-ready': { label: 'Competencies Ready', class: 'badge--info' },
   'piloting': { label: 'Piloting', class: 'badge--warning' },
   'scaling': { label: 'Scaling', class: 'badge--danger' },
@@ -235,7 +257,7 @@ const StatusLabels = {
 };
 
 const StageOrder = {
-  'identified': 0, 'data-ready': 1, 'governance-ready': 2, 'competencies-ready': 3,
+  'identified': 0, 'governance-ready': 1, 'data-ready': 2, 'competencies-ready': 3,
   'piloting': 4, 'scaling': 5, 'live': 6
 };
 

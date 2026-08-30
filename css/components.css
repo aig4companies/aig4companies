@@ -271,6 +271,7 @@
 .status-dot--white  { background: var(--status-white); }
 .status-dot--yellow { background: var(--status-yellow); box-shadow: 0 0 8px hsla(45, 90%, 55%, 0.4); }
 .status-dot--green  { background: var(--status-green); box-shadow: 0 0 8px hsla(152, 60%, 48%, 0.4); }
+.status-dot--red    { background: var(--danger); box-shadow: 0 0 8px hsla(350, 75%, 58%, 0.4); }
 
 /* ── Progress Bar ── */
 .progress {
@@ -606,6 +607,116 @@
 
 .tree-item__row:hover .tree-item__actions {
   opacity: 1;
+}
+
+/* ── Generic row table (solutions-table pattern minus the "pick" column) ── */
+.row-table-wrap {
+  overflow-x: auto;
+  margin-top: var(--space-4);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+}
+
+table.row-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+table.row-table th,
+table.row-table td {
+  padding: var(--space-3) var(--space-4);
+  text-align: left;
+  border-bottom: 1px solid var(--glass-border);
+  font-size: var(--text-sm);
+}
+
+table.row-table thead tr {
+  background: var(--bg-elevated);
+}
+
+table.row-table th {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-tertiary);
+  font-weight: var(--font-semibold);
+}
+
+table.row-table th[data-sort] {
+  cursor: pointer;
+  user-select: none;
+}
+
+table.row-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.row-table-clickable {
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.row-table-clickable:hover {
+  background: var(--bg-hover);
+}
+
+.row-table-td--name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--font-medium);
+  color: var(--text-primary);
+}
+
+.row-table-td--actions {
+  width: 90px;
+}
+
+.row-table-actions {
+  display: flex;
+  gap: var(--space-1);
+  justify-content: flex-end;
+}
+
+/* ── Practical Tips marker (images/tipps.png, used site-wide to flag tip content) ── */
+.tips-icon {
+  display: inline-block;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.tips-icon--lg {
+  width: 64px;
+  height: 64px;
+}
+
+.btn-tips-icon {
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  transition: transform var(--transition-fast);
+}
+
+.btn-tips-icon:hover {
+  transform: scale(1.08);
+}
+
+.btn-tips-icon .tips-icon {
+  width: 96px;
+  height: 96px;
+}
+
+.page-topbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--space-3);
 }
 
 /* ── Tag / Chip ── */

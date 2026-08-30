@@ -10,8 +10,8 @@ const TrackingColumns = [
   { key: 'name', label: 'Name' },
   { key: 'type', label: 'Type' },
   { key: 'stage', label: 'Stage' },
-  { key: 'data', label: 'Data Ready' },
-  { key: 'governance', label: 'Governance' }
+  { key: 'governance', label: 'Governance' },
+  { key: 'data', label: 'Data Ready' }
 ];
 
 function renderTracking(params, container) {
@@ -107,8 +107,8 @@ function renderTrackingRow(item, dataReady) {
       <select class="tracking-stage-select" data-item-id="${item.id}" data-item-type="${item.type}">
         ${Object.keys(StatusLabels).map(s => `<option value="${s}" ${item.status === s ? 'selected' : ''}>${StatusLabels[s].label}</option>`).join('')}
       </select>
-      <span class="status-dot status-dot--${dataReady ? 'green' : 'white'}" title="Data ${dataReady ? 'ready' : 'not ready'}"></span>
       <span class="status-dot status-dot--${item.governanceStatus || 'white'}" title="Governance: ${GovernanceLabels[item.governanceStatus]?.label || 'Not assessed'}"></span>
+      <span class="status-dot status-dot--${dataReady ? 'green' : 'white'}" title="Data ${dataReady ? 'ready' : 'not ready'}"></span>
       <button class="btn btn--icon btn--sm btn-open-tracking-item" title="Open use case">${Icons.externalLink}</button>
     </div>
   `;
