@@ -212,13 +212,6 @@ function renderTypicalOpportunitiesModal(template, listContainer) {
         <div class="grid grid-2" style="gap: var(--space-4)">
           ${template.activities.map(act => renderOpportunityCard(act, yourSavingOpportunities)).join('')}
         </div>
-        ${template.benchmarkSources ? `
-          <div class="benchmark-sources">
-            <div class="benchmark-sources__title">Sources &amp; methodology</div>
-            <ul>${template.benchmarkSources.map(s => `<li>${s}</li>`).join('')}</ul>
-            ${template.benchmarkCaveat ? `<p class="mt-2">${template.benchmarkCaveat}</p>` : ''}
-          </div>
-        ` : ''}
       `;
       bindTypicalOpportunitiesEvents(body, template, listContainer);
     },
@@ -240,11 +233,8 @@ function renderOpportunityCard(act, yourSavingOpportunities) {
       <div class="card__header">
         <div>
           <h4 class="card__title">${act.name}</h4>
-          <span class="text-xs text-muted">~${act.suggestedLoad}% typical effort share</span>
         </div>
-        ${allImported
-          ? `<span class="badge badge--success">${Icons.check} Imported</span>`
-          : `<button class="btn btn--ghost btn--sm btn-import-activity" data-activity="${act.name}" title="Import ${yourUCNames.length ? 'remaining' : 'this'} use cases">${Icons.plus}</button>`}
+        ${allImported ? `<span class="badge badge--success">${Icons.check} Imported</span>` : ''}
       </div>
       <p class="text-sm text-secondary mb-2">${act.description}</p>
       <div style="display:flex;flex-wrap:wrap;gap:var(--space-1)">
@@ -262,18 +252,6 @@ function renderOpportunityTag(act, uc, yourUCNames) {
 }
 
 function bindTypicalOpportunitiesEvents(body, template, listContainer) {
-  body.querySelectorAll('.btn-import-activity').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const actName = btn.dataset.activity;
-      const actTemplate = template.activities.find(a => a.name === actName);
-      if (!actTemplate) return;
-      const { added } = importActivityTemplate(actTemplate);
-      Toast.success(added > 0 ? `Imported ${added} use case${added === 1 ? '' : 's'} into "${actName}"` : `"${actName}" is already fully imported`);
-      renderTypicalOpportunitiesModal(template, listContainer);
-      renderUseCases({}, listContainer);
-    });
-  });
-
   body.querySelectorAll('.tag--addable').forEach(tag => {
     tag.addEventListener('click', () => {
       const actName = tag.dataset.activity;
@@ -287,20 +265,6 @@ function bindTypicalOpportunitiesEvents(body, template, listContainer) {
       renderUseCases({}, listContainer);
     });
   });
-}
-
-function importActivityTemplate(actTemplate) {
-  const existingNames = Store.getOpportunities()
-    .filter(s => s.kind === 'saving' && (s.groupLabel || '').toLowerCase() === actTemplate.name.toLowerCase())
-    .map(s => s.name.toLowerCase());
-  let added = 0;
-  actTemplate.aiUseCases.forEach(uc => {
-    if (!existingNames.includes(uc.name.toLowerCase())) {
-      Store.addOpportunity({ kind: 'saving', name: uc.name, description: uc.description, groupLabel: actTemplate.name, valueType: uc.valueType || 'productivity' });
-      added++;
-    }
-  });
-  return { added };
 }
 
 function importSingleUseCase(actTemplate, ucTemplate) {
