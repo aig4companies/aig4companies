@@ -641,6 +641,21 @@ table.row-table td {
   font-size: var(--text-sm);
 }
 
+table.row-table td {
+  transition: background var(--transition-fast);
+}
+
+/* Single, consistent row highlight: the whole <tr> fills at once for clickable
+   rows, and non-clickable row-table rows don't react at all. Overrides the
+   global `tr:hover td` rule in base.css. */
+table.row-table tbody tr:hover td {
+  background: transparent;
+}
+
+table.row-table tbody tr.row-table-clickable:hover td {
+  background: var(--bg-hover);
+}
+
 table.row-table thead tr {
   background: var(--bg-elevated);
 }
@@ -664,19 +679,18 @@ table.row-table tbody tr:last-child td {
 
 .row-table-clickable {
   cursor: pointer;
-  transition: background var(--transition-fast);
-}
-
-.row-table-clickable:hover {
-  background: var(--bg-hover);
 }
 
 .row-table-td--name {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
   font-weight: var(--font-medium);
   color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.row-table-td--name .tree-item__icon {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-right: var(--space-2);
 }
 
 .row-table-td--actions {
@@ -687,6 +701,25 @@ table.row-table tbody tr:last-child td {
   display: flex;
   gap: var(--space-1);
   justify-content: flex-end;
+}
+
+.row-table-name {
+  font-weight: var(--font-medium);
+  color: var(--text-primary);
+}
+
+.row-table-subtext {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 40ch;
+}
+
+.row-table__count {
+  font-weight: var(--font-semibold);
+  color: var(--primary);
 }
 
 /* ── Practical Tips marker (images/tipps.png, used site-wide to flag tip content) ── */
@@ -819,65 +852,6 @@ table.row-table tbody tr:last-child td {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-}
-
-/* ── Readiness Grid ── */
-.readiness-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: var(--space-3);
-}
-
-.readiness-item {
-  background: var(--bg-elevated);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-md);
-  padding: var(--space-3);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
-  text-align: center;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.readiness-item:hover {
-  border-color: hsla(220, 40%, 50%, 0.3);
-}
-
-.readiness-item__label {
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
-}
-
-.readiness-item__status {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.readiness-item__status--unknown {
-  background: var(--bg-surface);
-  border: 2px dashed var(--text-muted);
-}
-
-.readiness-item__status--yes {
-  background: hsla(152, 60%, 48%, 0.2);
-  color: var(--success);
-}
-
-.readiness-item__status--partial {
-  background: hsla(38, 92%, 56%, 0.2);
-  color: var(--warning);
-}
-
-.readiness-item__status--no {
-  background: hsla(350, 75%, 58%, 0.2);
-  color: var(--danger);
 }
 
 /* ── Industry Selector ── */

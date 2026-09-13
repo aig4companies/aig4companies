@@ -1,7 +1,8 @@
 /* ============================================================
    AI Guide for Companies — Tracking Page
    Pipeline stage transitions across all opportunities, plus
-   read-only data/governance readiness pulled from Data & Governance.
+   read-only data / governance / competency readiness pulled
+   from Data, Governance & Competencies.
    ============================================================ */
 
 const TrackingState = { sortField: 'stage', sortDir: 'asc' };
@@ -11,15 +12,22 @@ const TrackingColumns = [
   { key: 'type', label: 'Type' },
   { key: 'stage', label: 'Stage' },
   { key: 'governance', label: 'Governance' },
-  { key: 'data', label: 'Data Ready' }
+  { key: 'data', label: 'Data Ready' },
+  { key: 'competency', label: 'Competency Ready' }
 ];
 
 function renderTracking(params, container) {
-  const items = Store.getAllUseCases();
+  const items = Store.getOpportunities();
   const dataSourceMap = {};
   Store.getDataSources().forEach(ds => { dataSourceMap[ds.id] = ds; });
+  const competencyMap = {};
+  Store.getCompetencies().forEach(c => { competencyMap[c.id] = c; });
 
-  const rows = items.map(item => ({ item, dataReady: getDataReadiness(item, dataSourceMap) }));
+  const rows = items.map(item => ({
+    item,
+    dataStatus: rollupStatus((item.requiredDataSources || []).map(id => dataSourceMap[id] ? dataSourceStatus(dataSourceMap[id]) : null)),
+    compStatus: rollupStatus((item.requiredCompetencies || []).map(id => competencyMap[id] ? CompetencyScale.color(competencyMap[id].readinessStatus || 'white') : null))
+  }));
   const sorted = sortTrackingRows(rows);
 
   const counts = {};
@@ -50,7 +58,7 @@ function renderTracking(params, container) {
           <div class="tracking-row tracking-row--header">
             ${TrackingColumns.map(c => `<span class="tracking-row__header-cell" data-sort="${c.key}">${c.label}${TrackingState.sortField === c.key ? (TrackingState.sortDir === 'asc' ? ' ▲' : ' ▼') : ''}</span>`).join('')}
           </div>
-          ${sorted.map(r => renderTrackingRow(r.item, r.dataReady)).join('')}
+          ${sorted.map(r => renderTrackingRow(r.item, r.dataStatus, r.compStatus)).join('')}
         ` : `
           <div class="empty-state">
             <div class="empty-state__icon">${Icons.trendingUp}</div>
@@ -78,45 +86,42 @@ function renderStageSummaryCard(stage, count) {
   `;
 }
 
-function getDataReadiness(item, dataSourceMap) {
-  const required = item.requiredDataSources || [];
-  if (!required.length) return false;
-  return required.every(id => dataSourceMap[id] && isFullyReady(dataSourceMap[id]));
-}
+const RollupTitle = { red: 'not ready', yellow: 'in progress', green: 'ready' };
 
 function sortTrackingRows(rows) {
   const dir = TrackingState.sortDir === 'asc' ? 1 : -1;
   const field = TrackingState.sortField;
   return [...rows].sort((a, b) => {
     if (field === 'name') return a.item.name.localeCompare(b.item.name) * dir;
-    if (field === 'type') return a.item.type.localeCompare(b.item.type) * dir;
-    if (field === 'data') return ((a.dataReady ? 1 : 0) - (b.dataReady ? 1 : 0)) * dir;
-    if (field === 'governance') return (GovStatusOrder[a.item.governanceStatus || 'white'] - GovStatusOrder[b.item.governanceStatus || 'white']) * dir;
+    if (field === 'type') return a.item.kind.localeCompare(b.item.kind) * dir;
+    if (field === 'data') return (DataScale.order(a.dataStatus) - DataScale.order(b.dataStatus)) * dir;
+    if (field === 'competency') return (DataScale.order(a.compStatus) - DataScale.order(b.compStatus)) * dir;
+    if (field === 'governance') return GovernanceScale.compare(a.item.governanceStatus || 'white', b.item.governanceStatus || 'white') * dir;
     return (StageOrder[a.item.status] - StageOrder[b.item.status]) * dir;
   });
 }
 
-function renderTrackingRow(item, dataReady) {
+function renderTrackingRow(item, dataStatus, compStatus) {
   return `
-    <div class="tracking-row" data-item-id="${item.id}" data-item-type="${item.type}">
+    <div class="tracking-row" data-item-id="${item.id}" data-item-kind="${item.kind}">
       <div class="tracking-row__name-cell">
         <div class="tracking-row__name">${item.name}</div>
-        <div class="tracking-row__source">${item.parentPath || ''}</div>
+        <div class="tracking-row__source">${item.groupLabel || ''}</div>
       </div>
       ${sourceBadge(item)}
-      <select class="tracking-stage-select" data-item-id="${item.id}" data-item-type="${item.type}">
+      <select class="tracking-stage-select" data-item-id="${item.id}" data-item-kind="${item.kind}">
         ${Object.keys(StatusLabels).map(s => `<option value="${s}" ${item.status === s ? 'selected' : ''}>${StatusLabels[s].label}</option>`).join('')}
       </select>
-      <span class="status-dot status-dot--${item.governanceStatus || 'white'}" title="Governance: ${GovernanceLabels[item.governanceStatus]?.label || 'Not assessed'}"></span>
-      <span class="status-dot status-dot--${dataReady ? 'green' : 'white'}" title="Data ${dataReady ? 'ready' : 'not ready'}"></span>
+      <span class="status-dot ${GovernanceScale.dot(item.governanceStatus || 'white')}" title="Governance: ${GovernanceScale.label(item.governanceStatus)}"></span>
+      <span class="status-dot status-dot--${dataStatus}" title="Data ${RollupTitle[dataStatus]}"></span>
+      <span class="status-dot status-dot--${compStatus}" title="Competencies ${RollupTitle[compStatus]}"></span>
       <button class="btn btn--icon btn--sm btn-open-tracking-item" title="Open use case">${Icons.externalLink}</button>
     </div>
   `;
 }
 
-function updateStageForItem(id, type, newStage) {
-  if (type === 'product') Store.updateProductOpportunity(id, { status: newStage });
-  else Store.updateSavingOpportunity(id, { status: newStage });
+function updateStageForItem(id, newStage) {
+  Store.updateOpportunity(id, { status: newStage });
 }
 
 function bindTrackingEvents(container, params) {
@@ -135,9 +140,8 @@ function bindTrackingEvents(container, params) {
 
   container.querySelectorAll('.tracking-stage-select').forEach(sel => {
     sel.addEventListener('change', () => {
-      const { itemId, itemType } = sel.dataset;
-      updateStageForItem(itemId, itemType, sel.value);
-      Toast.success('Stage updated');
+      updateStageForItem(sel.dataset.itemId, sel.value);
+      Toast.success('Saved');
       renderTracking(params, container);
     });
   });
@@ -145,7 +149,7 @@ function bindTrackingEvents(container, params) {
   container.querySelectorAll('.btn-open-tracking-item').forEach(btn => {
     btn.addEventListener('click', () => {
       const row = btn.closest('.tracking-row');
-      Router.navigate(`/use-case/${row.dataset.itemType}/${row.dataset.itemId}`);
+      Router.navigate(`/use-case/${row.dataset.itemKind}/${row.dataset.itemId}`);
     });
   });
 }

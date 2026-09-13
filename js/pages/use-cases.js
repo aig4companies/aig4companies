@@ -17,10 +17,10 @@ const DETAIL_TABS = [
 
 const KPI_CATEGORIES = ['Financial', 'Productivity', 'Speed', 'Quality', 'Adoption', 'AI Performance', 'Customer/Product'];
 
-// Value Driver: which BCCalc.WIZARD_TYPES formula shape applies, split by side.
+// Value Driver: which BCCalc.WIZARD_TYPES formula shape applies, split by kind.
 const VALUE_TYPE_KEYS = {
   product: ['revenue', 'service'],
-  internal: ['productivity', 'procurement', 'riskAvoidance']
+  saving: ['productivity', 'procurement', 'riskAvoidance']
 };
 
 function renderUseCases(params, container) {
@@ -34,8 +34,9 @@ function renderUseCases(params, container) {
 /* ── List View ── */
 
 function renderUseCasesList(container) {
-  const productOpportunities = Store.getProductOpportunities();
-  const savingOpportunities = Store.getSavingOpportunities();
+  const opportunities = Store.getOpportunities();
+  const productOpportunities = opportunities.filter(o => o.kind === 'product');
+  const savingOpportunities = opportunities.filter(o => o.kind === 'saving');
 
   container.innerHTML = `
     <div class="page-topbar">
@@ -66,7 +67,7 @@ function renderUseCasesList(container) {
           </div>
         </div>
         <div class="split-view__panel-body">
-          ${savingOpportunities.length ? renderOpportunityTable(savingOpportunities, 'internal') : emptyTreeState('No saving opportunities yet', 'Add one to start mapping where organizational effort goes.')}
+          ${savingOpportunities.length ? renderOpportunityTable(savingOpportunities, 'saving') : emptyTreeState('No saving opportunities yet', 'Add one to start mapping where organizational effort goes.')}
         </div>
       </div>
     </div>
@@ -87,55 +88,34 @@ function emptyTreeState(title, text) {
 
 const UseCasesListState = {
   product: { sortField: 'name', sortDir: 'asc' },
-  internal: { sortField: 'name', sortDir: 'asc' }
+  saving: { sortField: 'name', sortDir: 'asc' }
 };
 
-function sortOpportunityRows(items, side) {
-  const state = UseCasesListState[side];
-  const dir = state.sortDir === 'asc' ? 1 : -1;
-  const field = state.sortField;
-  return [...items].sort((a, b) => {
-    if (field === 'name') return a.name.localeCompare(b.name) * dir;
-    if (field === 'group') {
-      const ga = (side === 'product' ? a.productLine : a.discipline) || '';
-      const gb = (side === 'product' ? b.productLine : b.discipline) || '';
-      return ga.localeCompare(gb) * dir;
-    }
-    return (GovStatusOrder[a.governanceStatus || 'white'] - GovStatusOrder[b.governanceStatus || 'white']) * dir;
-  });
-}
+const OpportunitySortAccessors = {
+  name: o => o.name,
+  group: o => o.groupLabel || ''
+};
 
 function renderOpportunityTable(items, side) {
   const state = UseCasesListState[side];
   const columns = [
-    { key: 'name', label: 'Name' },
-    { key: 'group', label: side === 'product' ? 'Product Line' : 'Discipline' },
-    { key: 'governance', label: 'Governance' }
+    { key: 'name', label: 'Name', data: { side } },
+    { key: 'group', label: side === 'product' ? 'Product Line' : 'Discipline', data: { side } },
+    { key: '', label: '', sortable: false }
   ];
-  return `
-    <div class="row-table-wrap">
-      <table class="row-table">
-        <thead>
-          <tr>
-            ${columns.map(c => `<th data-sort="${c.key}" data-side="${side}">${c.label}${state.sortField === c.key ? (state.sortDir === 'asc' ? ' ▲' : ' ▼') : ''}</th>`).join('')}
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          ${sortOpportunityRows(items, side).map(item => renderOpportunityRow(item, side)).join('')}
-        </tbody>
-      </table>
-    </div>
-  `;
+  return renderRowTable({
+    columns,
+    rows: sortRows(items, state, OpportunitySortAccessors),
+    state,
+    renderRow: item => renderOpportunityRow(item, side)
+  });
 }
 
 function renderOpportunityRow(item, side) {
-  const groupText = side === 'product' ? item.productLine : item.discipline;
   return `
     <tr class="row-table-clickable" data-navigate="${side}" data-id="${item.id}">
       <td class="row-table-td--name"><span class="tree-item__icon">${side === 'product' ? Icons.star : Icons.zap}</span>${item.name}</td>
-      <td>${groupText || '—'}</td>
-      <td><span class="status-dot status-dot--${item.governanceStatus || 'white'}" title="Governance"></span></td>
+      <td>${item.groupLabel || '—'}</td>
       <td class="row-table-td--actions">
         <div class="row-table-actions">
           <button class="btn btn--ghost btn--icon btn--sm btn-edit-opportunity" data-side="${side}" data-id="${item.id}" title="Edit">${Icons.edit}</button>
@@ -148,32 +128,20 @@ function renderOpportunityRow(item, side) {
 
 function bindUseCasesListEvents(container) {
   container.querySelector('#btn-add-product-opportunity')?.addEventListener('click', () => {
-    const item = Store.addProductOpportunity({});
+    const item = Store.addOpportunity({ kind: 'product' });
     UseCasesState.detailTab = 'overview';
     Router.navigate(`/use-case/product/${item.id}`);
   });
   container.querySelector('#btn-add-saving-opportunity')?.addEventListener('click', () => {
-    const item = Store.addSavingOpportunity({});
+    const item = Store.addOpportunity({ kind: 'saving' });
     UseCasesState.detailTab = 'overview';
-    Router.navigate(`/use-case/internal/${item.id}`);
+    Router.navigate(`/use-case/saving/${item.id}`);
   });
 
   container.querySelector('#btn-typical-opportunities')?.addEventListener('click', () => showTypicalOpportunitiesModal(container));
   container.querySelector('#btn-tips')?.addEventListener('click', () => openTipsModal('Use Cases'));
 
-  container.querySelectorAll('.row-table th[data-sort]').forEach(cell => {
-    cell.addEventListener('click', () => {
-      const { sort: field, side } = cell.dataset;
-      const state = UseCasesListState[side];
-      if (state.sortField === field) {
-        state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
-      } else {
-        state.sortField = field;
-        state.sortDir = 'asc';
-      }
-      renderUseCasesList(container);
-    });
-  });
+  bindRowTableSort(container, th => UseCasesListState[th.dataset.side], () => renderUseCasesList(container));
 
   container.querySelectorAll('[data-navigate]').forEach(row => {
     row.addEventListener('click', () => {
@@ -192,7 +160,7 @@ function bindUseCasesListEvents(container) {
   container.querySelectorAll('[data-action="delete-opportunity"]').forEach(btn => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      confirmDeleteOpportunity(btn.dataset.side, btn.dataset.id, container);
+      confirmDeleteOpportunity(btn.dataset.id, container);
     });
   });
 }
@@ -233,17 +201,14 @@ function showTypicalOpportunitiesModal(listContainer) {
 }
 
 function renderTypicalOpportunitiesModal(template, listContainer) {
-  const yourSavingOpportunities = Store.getSavingOpportunities();
+  const yourSavingOpportunities = Store.getOpportunities().filter(o => o.kind === 'saving');
 
   Modal.open({
     title: `${template.name} — Typical Saving Opportunities`,
     size: 'xl',
     content: (body) => {
       body.innerHTML = `
-        <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:var(--space-4); margin-bottom: var(--space-5)">
-          <p class="text-sm text-secondary" style="margin:0">Industry-specific activities and use cases to help you start. Import a whole activity, or click a single opportunity tag (e.g. "Predictive Network Maintenance") to add just that one as a saving opportunity.</p>
-          <button class="btn btn--primary btn--sm" id="btn-import-all-activities" style="flex-shrink:0">${Icons.plus} Import All</button>
-        </div>
+        <p class="text-sm text-secondary" style="margin:0 0 var(--space-5)">Industry-specific activities and use cases to help you start. Import a whole activity with its <strong>+</strong>, or click a single opportunity tag (e.g. "Predictive Network Maintenance") to add just that one as a saving opportunity.</p>
         <div class="grid grid-2" style="gap: var(--space-4)">
           ${template.activities.map(act => renderOpportunityCard(act, yourSavingOpportunities)).join('')}
         </div>
@@ -266,7 +231,7 @@ function renderTypicalOpportunitiesModal(template, listContainer) {
 
 function renderOpportunityCard(act, yourSavingOpportunities) {
   const yourUCNames = yourSavingOpportunities
-    .filter(s => (s.discipline || '').toLowerCase() === act.name.toLowerCase())
+    .filter(s => (s.groupLabel || '').toLowerCase() === act.name.toLowerCase())
     .map(s => s.name.toLowerCase());
   const allImported = act.aiUseCases.every(uc => yourUCNames.includes(uc.name.toLowerCase()));
 
@@ -297,20 +262,6 @@ function renderOpportunityTag(act, uc, yourUCNames) {
 }
 
 function bindTypicalOpportunitiesEvents(body, template, listContainer) {
-  body.querySelector('#btn-import-all-activities')?.addEventListener('click', () => {
-    let newUseCases = 0;
-    template.activities.forEach(act => {
-      newUseCases += importActivityTemplate(act).added;
-    });
-    if (newUseCases > 0) {
-      Toast.success(`Imported ${newUseCases} new saving opportunit${newUseCases === 1 ? 'y' : 'ies'}`);
-      renderTypicalOpportunitiesModal(template, listContainer);
-      renderUseCases({}, listContainer);
-    } else {
-      Toast.info('Everything is already imported');
-    }
-  });
-
   body.querySelectorAll('.btn-import-activity').forEach(btn => {
     btn.addEventListener('click', () => {
       const actName = btn.dataset.activity;
@@ -331,21 +282,21 @@ function bindTypicalOpportunitiesEvents(body, template, listContainer) {
       const ucTemplate = actTemplate?.aiUseCases.find(u => u.name === ucName);
       if (!actTemplate || !ucTemplate) return;
       importSingleUseCase(actTemplate, ucTemplate);
+      Modal.close();
       Toast.success(`Added "${ucName}" to "${actName}"`);
-      renderTypicalOpportunitiesModal(template, listContainer);
       renderUseCases({}, listContainer);
     });
   });
 }
 
 function importActivityTemplate(actTemplate) {
-  const existingNames = Store.getSavingOpportunities()
-    .filter(s => (s.discipline || '').toLowerCase() === actTemplate.name.toLowerCase())
+  const existingNames = Store.getOpportunities()
+    .filter(s => s.kind === 'saving' && (s.groupLabel || '').toLowerCase() === actTemplate.name.toLowerCase())
     .map(s => s.name.toLowerCase());
   let added = 0;
   actTemplate.aiUseCases.forEach(uc => {
     if (!existingNames.includes(uc.name.toLowerCase())) {
-      Store.addSavingOpportunity({ name: uc.name, description: uc.description, discipline: actTemplate.name, valueType: uc.valueType || 'productivity' });
+      Store.addOpportunity({ kind: 'saving', name: uc.name, description: uc.description, groupLabel: actTemplate.name, valueType: uc.valueType || 'productivity' });
       added++;
     }
   });
@@ -353,25 +304,25 @@ function importActivityTemplate(actTemplate) {
 }
 
 function importSingleUseCase(actTemplate, ucTemplate) {
-  const exists = Store.getSavingOpportunities().some(s =>
-    (s.discipline || '').toLowerCase() === actTemplate.name.toLowerCase() && s.name.toLowerCase() === ucTemplate.name.toLowerCase()
+  const exists = Store.getOpportunities().some(s =>
+    s.kind === 'saving' && (s.groupLabel || '').toLowerCase() === actTemplate.name.toLowerCase() && s.name.toLowerCase() === ucTemplate.name.toLowerCase()
   );
   if (!exists) {
-    Store.addSavingOpportunity({ name: ucTemplate.name, description: ucTemplate.description, discipline: actTemplate.name, valueType: ucTemplate.valueType || 'productivity' });
+    Store.addOpportunity({ kind: 'saving', name: ucTemplate.name, description: ucTemplate.description, groupLabel: actTemplate.name, valueType: ucTemplate.valueType || 'productivity' });
   }
 }
 
-/* ── Delete confirm (shared by both sides) ── */
+/* ── Delete confirm ── */
 
-function confirmDeleteOpportunity(side, id, container) {
-  const item = side === 'product' ? Store.getProductOpportunity(id) : Store.getSavingOpportunity(id);
+function confirmDeleteOpportunity(id, container) {
+  const item = Store.getOpportunity(id);
   if (!item) return;
   Modal.confirm({
-    title: side === 'product' ? 'Delete Product Opportunity' : 'Delete Saving Opportunity',
+    title: item.kind === 'product' ? 'Delete Product Opportunity' : 'Delete Saving Opportunity',
     message: `Delete "${item.name}"?`,
     subMessage: 'This cannot be undone.',
     onConfirm: () => {
-      if (side === 'product') Store.deleteProductOpportunity(id); else Store.deleteSavingOpportunity(id);
+      Store.deleteOpportunity(id);
       Toast.success('Deleted');
       renderUseCases({}, container);
     }
@@ -381,31 +332,17 @@ function confirmDeleteOpportunity(side, id, container) {
 /* ── Detail View ── */
 
 function getUseCaseAdapter(params) {
-  const { type, id } = params;
-  if (type === 'product') {
-    const item = Store.getProductOpportunity(id);
-    if (!item) return null;
-    return {
-      type: 'product',
-      item,
-      breadcrumb: item.productLine || '',
-      update: (data) => Store.updateProductOpportunity(id, data),
-      linkData: (dsId) => Store.linkDataSource(id, dsId, 'product'),
-      unlinkData: (dsId) => Store.unlinkDataSource(id, dsId),
-      linkCompetency: (compId) => Store.linkCompetency(id, compId, 'product'),
-      unlinkCompetency: (compId) => Store.unlinkCompetency(id, compId)
-    };
-  }
-  const item = Store.getSavingOpportunity(id);
+  const id = params.id;
+  const item = Store.getOpportunity(id);
   if (!item) return null;
   return {
-    type: 'internal',
+    kind: item.kind,
     item,
-    breadcrumb: item.discipline || '',
-    update: (data) => Store.updateSavingOpportunity(id, data),
-    linkData: (dsId) => Store.linkDataSource(id, dsId, 'internal'),
+    breadcrumb: item.groupLabel || '',
+    update: (data) => Store.updateOpportunity(id, data),
+    linkData: (dsId) => Store.linkDataSource(id, dsId),
     unlinkData: (dsId) => Store.unlinkDataSource(id, dsId),
-    linkCompetency: (compId) => Store.linkCompetency(id, compId, 'internal'),
+    linkCompetency: (compId) => Store.linkCompetency(id, compId),
     unlinkCompetency: (compId) => Store.unlinkCompetency(id, compId)
   };
 }
@@ -417,7 +354,7 @@ function renderUseCaseDetail(params, container) {
     Router.navigate('/use-cases');
     return;
   }
-  const { item, type } = adapter;
+  const { item, kind } = adapter;
 
   container.innerHTML = `
     <div class="detail-view">
@@ -425,14 +362,10 @@ function renderUseCaseDetail(params, container) {
       <div class="page-header">
         <div class="page-header__left">
           <div class="use-cases-header">
-            <span class="badge ${type === 'product' ? 'badge--primary' : 'badge--accent'}">${type === 'product' ? 'Product Opportunity' : 'Saving Opportunity'}</span>
-            <span class="status-dot status-dot--${item.governanceStatus || 'white'}" title="Governance: ${GovernanceLabels[item.governanceStatus]?.label || 'Not assessed'}"></span>
+            <span class="badge ${kind === 'product' ? 'badge--primary' : 'badge--accent'}">${kind === 'product' ? 'Product Opportunity' : 'Saving Opportunity'}</span>
           </div>
           <h1 class="page-header__title">${item.name}</h1>
-          ${adapter.breadcrumb ? `<p class="page-header__subtitle">${adapter.breadcrumb}</p>` : ''}
-        </div>
-        <div class="page-header__actions">
-          <button class="btn btn--primary" id="btn-save-overview" disabled>${Icons.check} Save</button>
+          <p class="page-header__subtitle">${adapter.breadcrumb || ''}</p>
         </div>
       </div>
 
@@ -471,7 +404,7 @@ function bindDetailEvents(container, params, adapter) {
 
   const refresh = () => renderUseCaseDetail(params, container);
   switch (UseCasesState.detailTab) {
-    case 'overview': bindOverviewEvents(container, adapter, refresh); break;
+    case 'overview': bindOverviewEvents(container, adapter); break;
     case 'business-case': bindBusinessCaseEvents(container, adapter, refresh); break;
     case 'data': bindDataTabEvents(container, adapter, refresh); break;
     case 'competencies': bindCompetenciesTabEvents(container, adapter, refresh); break;
@@ -482,15 +415,15 @@ function bindDetailEvents(container, params, adapter) {
 /* ── Overview Tab ── */
 
 function renderOverviewTab(adapter) {
-  const { item, type } = adapter;
+  const { item, kind } = adapter;
   const dataCount = item.requiredDataSources.length;
   const competencyCount = (item.requiredCompetencies || []).length;
   const effort = item.implementation?.totalEffort || 0;
   const solutionCount = item.thirdPartySolutions?.length || 0;
   const kpiCount = item.kpis?.length || 0;
-  const groupLabel = type === 'product' ? 'Product Line' : 'Discipline';
-  const groupValue = type === 'product' ? (item.productLine || '') : (item.discipline || '');
-  const valueTypeKeys = VALUE_TYPE_KEYS[type];
+  const groupLabel = kind === 'product' ? 'Product Line' : 'Discipline';
+  const groupValue = item.groupLabel || '';
+  const valueTypeKeys = VALUE_TYPE_KEYS[kind];
 
   return `
     <div class="uc-detail__meta">
@@ -524,34 +457,39 @@ function renderOverviewTab(adapter) {
   `;
 }
 
-function bindOverviewEvents(container, adapter, refresh) {
-  const groupField = adapter.type === 'product' ? 'productLine' : 'discipline';
-  const saveBtn = container.querySelector('#btn-save-overview');
-  let pendingValueType = adapter.item.valueType;
+function bindOverviewEvents(container, adapter) {
+  let lastName = adapter.item.name;
+  const nameInput = container.querySelector('#overview-name');
+  const groupInput = container.querySelector('#overview-group');
 
-  const markDirty = () => { if (saveBtn) saveBtn.disabled = false; };
+  nameInput?.addEventListener('change', () => {
+    const name = nameInput.value.trim();
+    if (!name) {
+      Toast.warning('Name is required');
+      nameInput.value = lastName;
+      return;
+    }
+    adapter.update({ name });
+    lastName = name;
+    const title = container.querySelector('.page-header__title');
+    if (title) title.textContent = name;
+    Toast.success('Saved');
+  });
 
-  container.querySelector('#overview-name')?.addEventListener('input', markDirty);
-  container.querySelector('#overview-group')?.addEventListener('input', markDirty);
+  groupInput?.addEventListener('change', () => {
+    const value = groupInput.value.trim();
+    adapter.update({ groupLabel: value });
+    const subtitle = container.querySelector('.page-header__subtitle');
+    if (subtitle) subtitle.textContent = value;
+    Toast.success('Saved');
+  });
 
   container.querySelectorAll('#overview-value-type-tiles .bc-wizard__type').forEach(tile => {
     tile.addEventListener('click', () => {
-      pendingValueType = tile.dataset.valueType;
       container.querySelectorAll('#overview-value-type-tiles .bc-wizard__type').forEach(t => t.classList.toggle('active', t === tile));
-      markDirty();
+      adapter.update({ valueType: tile.dataset.valueType });
+      Toast.success('Saved');
     });
-  });
-
-  saveBtn?.addEventListener('click', () => {
-    const name = container.querySelector('#overview-name').value.trim();
-    if (!name) { Toast.warning('Name is required'); return; }
-    adapter.update({
-      name,
-      [groupField]: container.querySelector('#overview-group').value,
-      valueType: pendingValueType
-    });
-    Toast.success('Saved');
-    refresh();
   });
 }
 
@@ -654,9 +592,14 @@ function renderSolutionRow(s, i, isSelected, isBest) {
 function bindBusinessCaseEvents(container, adapter, refresh) {
   const solutions = adapter.item.thirdPartySolutions || [];
   const selectedIdx = adapter.item.selectedSolutionIndex;
+  const allowedTypes = VALUE_TYPE_KEYS[adapter.kind];
 
   container.querySelector('#btn-add-solution')?.addEventListener('click', () => {
-    showSolutionModal(adapter.item.name, null, (values) => { adapter.update({ thirdPartySolutions: [...solutions, values] }); refresh(); });
+    showSolutionModal(adapter.item.name, null, (values) => {
+      adapter.update({ thirdPartySolutions: [...solutions, values] });
+      Toast.success(`"${values.name}" added`);
+      refresh();
+    }, allowedTypes);
   });
 
   container.querySelectorAll('.btn-edit-solution').forEach(btn => {
@@ -664,8 +607,9 @@ function bindBusinessCaseEvents(container, adapter, refresh) {
       const idx = parseInt(btn.dataset.idx, 10);
       showSolutionModal(adapter.item.name, solutions[idx], (values) => {
         adapter.update({ thirdPartySolutions: solutions.map((s, i) => i === idx ? values : s) });
+        Toast.success('Saved');
         refresh();
-      });
+      }, allowedTypes);
     });
   });
 
@@ -676,6 +620,7 @@ function bindBusinessCaseEvents(container, adapter, refresh) {
       if (selectedIdx === idx) newSelected = null;
       else if (selectedIdx != null && idx < selectedIdx) newSelected = selectedIdx - 1;
       adapter.update({ thirdPartySolutions: solutions.filter((_, i) => i !== idx), selectedSolutionIndex: newSelected });
+      Toast.success('Deleted');
       refresh();
     });
   });
@@ -727,7 +672,7 @@ function renderLinkedDataSourceRow(ds) {
     <tr>
       <td class="row-table-td--name">${ds.name}</td>
       <td>${ds.format || '—'}</td>
-      <td><span class="status-dot status-dot--${status}" title="${DataStatusTitles[status]}"></span></td>
+      <td><span class="status-dot ${DataScale.dot(status)}" title="${DataScale.label(status)}"></span></td>
       <td class="row-table-td--actions">
         <div class="row-table-actions">
           <button class="btn btn--ghost btn--icon btn--sm btn-edit-ds" data-id="${ds.id}" title="Edit">${Icons.edit}</button>
@@ -788,7 +733,7 @@ function renderLinkedCompetencyRow(c) {
   return `
     <tr>
       <td class="row-table-td--name">${c.name}</td>
-      <td><span class="status-dot status-dot--${readiness}" title="Readiness: ${CompetencyReadinessLabels[readiness]}"></span></td>
+      <td><span class="status-dot ${CompetencyScale.dot(readiness)}" title="Readiness: ${CompetencyScale.label(readiness)}"></span></td>
       <td class="row-table-td--actions">
         <div class="row-table-actions">
           <button class="btn btn--ghost btn--icon btn--sm btn-edit-comp" data-id="${c.id}" title="Edit">${Icons.edit}</button>
@@ -836,11 +781,11 @@ function readSolutionForm(body, sourcing) {
   };
 }
 
-function showSolutionModal(caseName, existing, onSave) {
-  openSolutionModalWithDraft(caseName, !!existing, existing || {}, onSave);
+function showSolutionModal(caseName, existing, onSave, allowedTypes) {
+  openSolutionModalWithDraft(caseName, !!existing, existing || {}, onSave, allowedTypes);
 }
 
-function openSolutionModalWithDraft(caseName, isEdit, draft, onSave) {
+function openSolutionModalWithDraft(caseName, isEdit, draft, onSave, allowedTypes) {
   let modalBodyEl = null;
   let sourcing = draft.sourcing === 'In-house' ? 'In-house' : '3rd party';
 
@@ -948,7 +893,7 @@ function openSolutionModalWithDraft(caseName, isEdit, draft, onSave) {
         body.querySelector('#sol_annualBenefit').value = Math.round(r.annualBenefit);
         body.querySelector('#sol_kind').value = r.kind;
         switchEntryTab('manual');
-      });
+      }, allowedTypes);
     },
     footer: (footerEl) => {
       footerEl.innerHTML = `<button class="btn btn--secondary" id="modal-cancel">Cancel</button><button class="btn btn--primary" id="modal-save">${isEdit ? Icons.check : Icons.plus} ${isEdit ? 'Save Changes' : 'Add Solution'}</button>`;
@@ -964,33 +909,48 @@ function openSolutionModalWithDraft(caseName, isEdit, draft, onSave) {
 
 /* ── KPIs Tab ── */
 
+const KPIColumns = [
+  { key: 'name', label: 'Name', sortable: false },
+  { key: 'category', label: 'Category', sortable: false },
+  { key: 'baseline', label: 'Baseline', sortable: false },
+  { key: 'target', label: 'Target', sortable: false },
+  { key: 'measurement', label: 'Measurement', sortable: false },
+  { key: '', label: '', sortable: false }
+];
+
 function renderKPIsTab(adapter) {
-  const { item } = adapter;
-  const kpis = item.kpis || [];
+  const kpis = adapter.item.kpis || [];
   return `
     <div class="card">
       <div class="card__header"><h3 class="card__title">KPIs</h3><span class="badge badge--neutral">Business Case → Target → Measurement</span></div>
-      ${kpis.length ? `<div class="kpi-grid">${kpis.map((k, i) => renderKPICard(k, i)).join('')}</div>` : '<p class="text-sm text-muted mb-4">No KPIs defined yet. Every AI use case needs measurable outcomes connecting the business case to realized value.</p>'}
+      ${renderRowTable({
+        columns: KPIColumns,
+        rows: kpis,
+        state: null,
+        renderRow: renderKPIRow,
+        emptyHtml: '<p class="text-sm text-muted mb-4">No KPIs defined yet. Every AI use case needs measurable outcomes connecting the business case to realized value.</p>'
+      })}
       <button class="btn btn--add mt-4" id="btn-add-kpi">${Icons.plus} Add KPI</button>
     </div>
   `;
 }
 
-function renderKPICard(k, i) {
+function renderKPIRow(k, i) {
+  const measurement = (k.measurementMethod || '—') + (k.frequency ? ' · ' + k.frequency : '');
   return `
-    <div class="kpi-card">
-      <div class="kpi-card__category" style="color:var(--primary)">${k.category || 'General'}</div>
-      <div class="kpi-card__name">${k.name}</div>
-      <div class="kpi-card__values">
-        <div class="kpi-card__value-group"><span class="kpi-card__value-label">Baseline</span><span class="kpi-card__value-number">${k.baseline || '—'}</span></div>
-        <div class="kpi-card__value-group"><span class="kpi-card__value-label">Target</span><span class="kpi-card__value-number">${k.target || '—'}</span></div>
-      </div>
-      <div class="kpi-card__measurement">${k.measurementMethod || 'No measurement method defined'}${k.frequency ? ' · ' + k.frequency : ''}</div>
-      <div style="display:flex; gap:var(--space-2); margin-top:var(--space-3)">
-        <button class="btn btn--ghost btn--sm btn-edit-kpi" data-idx="${i}">${Icons.edit} Edit</button>
-        <button class="btn btn--ghost btn--sm btn-delete-kpi" data-idx="${i}">${Icons.trash} Remove</button>
-      </div>
-    </div>
+    <tr>
+      <td class="row-table-td--name">${k.name}</td>
+      <td>${k.category || '—'}</td>
+      <td>${k.baseline || '—'}</td>
+      <td>${k.target || '—'}</td>
+      <td>${measurement}</td>
+      <td class="row-table-td--actions">
+        <div class="row-table-actions">
+          <button class="btn btn--ghost btn--icon btn--sm btn-edit-kpi" data-idx="${i}" title="Edit">${Icons.edit}</button>
+          <button class="btn btn--ghost btn--icon btn--sm btn-delete-kpi" data-idx="${i}" title="Delete">${Icons.trash}</button>
+        </div>
+      </td>
+    </tr>
   `;
 }
 
@@ -998,13 +958,18 @@ function bindKPIsEvents(container, adapter, refresh) {
   const kpis = adapter.item.kpis || [];
 
   container.querySelector('#btn-add-kpi')?.addEventListener('click', () => {
-    showKPIModal(null, (values) => { adapter.update({ kpis: [...kpis, values] }); refresh(); });
+    showKPIModal(null, (values) => {
+      adapter.update({ kpis: [...kpis, values] });
+      Toast.success(`"${values.name}" added`);
+      refresh();
+    });
   });
   container.querySelectorAll('.btn-edit-kpi').forEach(btn => {
     btn.addEventListener('click', () => {
       const idx = parseInt(btn.dataset.idx, 10);
       showKPIModal(kpis[idx], (values) => {
         adapter.update({ kpis: kpis.map((k, i) => i === idx ? values : k) });
+        Toast.success('Saved');
         refresh();
       });
     });
@@ -1013,6 +978,7 @@ function bindKPIsEvents(container, adapter, refresh) {
     btn.addEventListener('click', () => {
       const idx = parseInt(btn.dataset.idx, 10);
       adapter.update({ kpis: kpis.filter((_, i) => i !== idx) });
+      Toast.success('Deleted');
       refresh();
     });
   });

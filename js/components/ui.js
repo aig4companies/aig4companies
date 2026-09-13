@@ -245,27 +245,7 @@ function formatPercent(num) {
   return num.toFixed(1) + '%';
 }
 
-// ── Utility: Status Labels ──
-const StatusLabels = {
-  'identified': { label: 'Identified', class: 'badge--neutral' },
-  'governance-ready': { label: 'Governance Ready', class: 'badge--accent' },
-  'data-ready': { label: 'Data Ready', class: 'badge--primary' },
-  'competencies-ready': { label: 'Competencies Ready', class: 'badge--info' },
-  'piloting': { label: 'Piloting', class: 'badge--warning' },
-  'scaling': { label: 'Scaling', class: 'badge--danger' },
-  'live': { label: 'Live', class: 'badge--success' }
-};
-
-const StageOrder = {
-  'identified': 0, 'governance-ready': 1, 'data-ready': 2, 'competencies-ready': 3,
-  'piloting': 4, 'scaling': 5, 'live': 6
-};
-
-const GovernanceLabels = {
-  'white': { label: 'Not Assessed', dotClass: 'status-dot--white' },
-  'yellow': { label: 'In Progress', dotClass: 'status-dot--yellow' },
-  'green': { label: 'Approved', dotClass: 'status-dot--green' }
-};
+// StatusLabels / StageOrder / traffic-light scales now live in js/data/status.js
 
 // ── Simple Donut Chart ──
 function createGauge(value, max, size = 80, strokeWidth = 8, color = 'var(--primary)') {

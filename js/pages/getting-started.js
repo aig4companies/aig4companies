@@ -16,10 +16,12 @@ function renderGettingStarted(params, container) {
     <div class="section mb-6">
       <div class="section__header"><div><h2 class="section__title">AI Strategy</h2></div></div>
       <div class="card">
+        <p class="ab-path__lead">An <strong class="text-primary">AI strategy</strong> is a plan for getting from A to B.</p>
         <div class="ab-path">
           <div class="ab-path__node ab-path__node--a">
             <div class="ab-path__icon">A</div>
             <div class="ab-path__desc">Where you are today with AI</div>
+            <div class="ab-path__example">For example: not using AI at all yet, or already experimenting with early prototypes.</div>
           </div>
           <div class="ab-path__connector">
             <div class="ab-path__line"></div>
@@ -28,12 +30,9 @@ function renderGettingStarted(params, container) {
           <div class="ab-path__node ab-path__node--b">
             <div class="ab-path__icon">B</div>
             <div class="ab-path__desc">Where you want to be with AI</div>
+            <div class="ab-path__example">For example: bringing a new AI-powered product to market, or implementing three use cases that reduce cost using AI.</div>
           </div>
         </div>
-
-        <p class="text-sm text-secondary mb-3">An <strong class="text-primary">AI strategy</strong> is a plan for getting from A to B.</p>
-        <p class="text-sm text-secondary mb-3"><strong class="text-primary">A</strong> is where you are today — for example, not using AI at all yet, or already experimenting with early prototypes.</p>
-        <p class="text-sm text-secondary"><strong class="text-primary">B</strong> is where you want to be — for example, bringing a new AI-powered product to market, or implementing three use cases that reduce cost using AI.</p>
       </div>
     </div>
 

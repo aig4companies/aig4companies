@@ -11,7 +11,6 @@ const RiskLevelOptions = [
   { value: 'prohibited', label: 'Prohibited' }
 ];
 
-const GovStatusOrder = { white: 0, yellow: 1, green: 2 };
 const RiskLevelOrder = {};
 RiskLevelOptions.forEach((r, i) => { RiskLevelOrder[r.value] = i; });
 
@@ -19,25 +18,22 @@ const GovernanceColumns = [
   { key: 'name', label: 'Name' },
   { key: 'type', label: 'Type' },
   { key: 'risk', label: 'Risk' },
-  { key: 'status', label: 'Status' }
+  { key: 'assessment', label: 'Assessment', sortable: false },
+  { key: 'status', label: 'Status' },
+  { key: '', label: '', sortable: false }
 ];
 
 const GovernanceState = { sortField: 'status', sortDir: 'asc' };
 
-function sortGovernanceRows(rows) {
-  const dir = GovernanceState.sortDir === 'asc' ? 1 : -1;
-  const field = GovernanceState.sortField;
-  return [...rows].sort((a, b) => {
-    if (field === 'name') return a.name.localeCompare(b.name) * dir;
-    if (field === 'type') return a.type.localeCompare(b.type) * dir;
-    if (field === 'risk') return ((RiskLevelOrder[a.riskLevel] ?? 0) - (RiskLevelOrder[b.riskLevel] ?? 0)) * dir;
-    return (GovStatusOrder[a.governanceStatus] - GovStatusOrder[b.governanceStatus]) * dir;
-  });
-}
+const GovernanceSortAccessors = {
+  name: i => i.name,
+  type: i => i.kind,
+  risk: i => (RiskLevelOrder[i.riskLevel] ?? 0),
+  status: i => GovernanceScale.order(i.governanceStatus)
+};
 
 function renderGovernance(params, container) {
   const inventory = Store.getAIInventory();
-  const sorted = sortGovernanceRows(inventory);
 
   const counts = { white: 0, yellow: 0, green: 0 };
   inventory.forEach(i => { counts[i.governanceStatus] = (counts[i.governanceStatus] || 0) + 1; });
@@ -57,8 +53,8 @@ function renderGovernance(params, container) {
     </div>
 
     <div class="dashboard-status" style="grid-template-columns: repeat(3, 1fr); margin-bottom: var(--space-8)">
-      ${renderDataStatCard(counts.white, 'Not Assessed')}
-      ${renderDataStatCard(counts.yellow, 'In Progress')}
+      ${renderDataStatCard(counts.white, 'Not assessed')}
+      ${renderDataStatCard(counts.yellow, 'In progress')}
       ${renderDataStatCard(counts.green, 'Approved')}
     </div>
 
@@ -69,20 +65,18 @@ function renderGovernance(params, container) {
           <p class="section__subtitle">${inventory.length} AI use case${inventory.length !== 1 ? 's' : ''} tracked for governance</p>
         </div>
       </div>
-      <div class="governance-inventory" id="governance-list">
-        ${sorted.length ? `
-          <div class="governance-row governance-row--header">
-            ${GovernanceColumns.map(c => `<span class="governance-row__header-cell" data-sort="${c.key}">${c.label}${GovernanceState.sortField === c.key ? (GovernanceState.sortDir === 'asc' ? ' ▲' : ' ▼') : ''}</span>`).join('')}
-          </div>
-          ${sorted.map(item => renderGovernanceRow(item)).join('')}
-        ` : `
+      ${renderRowTable({
+        columns: GovernanceColumns,
+        rows: sortRows(inventory, GovernanceState, GovernanceSortAccessors),
+        state: GovernanceState,
+        renderRow: renderGovernanceRow,
+        emptyHtml: `
           <div class="empty-state">
             <div class="empty-state__icon">${Icons.governance}</div>
             <p class="empty-state__title">No AI use cases yet</p>
             <p class="empty-state__text">Use cases created in the Use Cases module appear here automatically. You can also add governance-only entries that sit outside the business-value portfolio.</p>
-          </div>
-        `}
-      </div>
+          </div>`
+      })}
     </div>
   `;
 
@@ -90,8 +84,8 @@ function renderGovernance(params, container) {
 }
 
 function sourceBadge(item) {
-  if (item.type === 'product') return `<span class="badge badge--primary">Product</span>`;
-  if (item.type === 'internal') return `<span class="badge badge--accent">Internal</span>`;
+  if (item.kind === 'product') return `<span class="badge badge--primary">Product</span>`;
+  if (item.kind === 'saving') return `<span class="badge badge--accent">Saving</span>`;
   return `<span class="badge badge--neutral">Governance-only</span>`;
 }
 
@@ -99,42 +93,41 @@ function renderGovernanceRow(item) {
   const status = item.governanceStatus || 'white';
   const riskTier = EUAI_TIER_META[item.riskLevel] || EUAI_TIER_META['not-assessed'];
   return `
-    <div class="governance-row" data-item-id="${item.id}" data-item-type="${item.type}">
-      <span class="status-dot status-dot--${status}"></span>
-      <div style="flex:1; min-width:0">
-        <div class="governance-row__name">${item.name}</div>
-        <div class="governance-row__source">${item.parentPath || ''}</div>
-      </div>
-      ${sourceBadge(item)}
-      <span class="badge ${riskTier.badge}" title="EU AI Act risk tier">${riskTier.label}</span>
-      <div class="governance-row__status">
-        <select class="gov-status-select" data-item-id="${item.id}" data-item-type="${item.type}">
-          <option value="white" ${status === 'white' ? 'selected' : ''}>White — Not assessed</option>
-          <option value="yellow" ${status === 'yellow' ? 'selected' : ''}>Yellow — In progress</option>
-          <option value="green" ${status === 'green' ? 'selected' : ''}>Green — Approved</option>
+    <tr class="row-table-clickable" data-item-id="${item.id}" data-item-kind="${item.kind}">
+      <td>
+        <div class="row-table-name">${item.name}</div>
+        ${item.groupLabel ? `<div class="row-table-subtext">${item.groupLabel}</div>` : ''}
+      </td>
+      <td>${sourceBadge(item)}</td>
+      <td><span class="badge ${riskTier.badge}" title="EU AI Act risk tier">${riskTier.label}</span></td>
+      <td>
+        <select class="gov-status-select" data-item-id="${item.id}" data-item-kind="${item.kind}">
+          ${GovernanceScale.options().map(o => `<option value="${o.value}" ${status === o.value ? 'selected' : ''}>${o.label}</option>`).join('')}
         </select>
-      </div>
-      <div class="governance-row__actions">
-        ${item.euActAssessment ? `<button class="btn btn--ghost btn--sm btn-view-euai" title="View EU AI Act assessment">${Icons.info} View</button>` : ''}
-        <button class="btn btn--ghost btn--sm btn-assess-euai" title="Run EU AI Act assessment">${Icons.zap} ${item.euActAssessment ? 'Re-assess' : 'Assess'}</button>
-        ${item.type !== 'governance-only' ? `<button class="btn btn--icon btn--sm btn-view-item" title="Open use case">${Icons.externalLink}</button>` : `
-          <button class="btn btn--icon btn--sm btn-edit-gov" title="Edit">${Icons.edit}</button>
-          <button class="btn btn--icon btn--sm btn-delete-gov" title="Delete">${Icons.trash}</button>
-        `}
-      </div>
-    </div>
+      </td>
+      <td><span class="status-dot ${GovernanceScale.dot(status)}" title="${GovernanceScale.label(status)}"></span></td>
+      <td>
+        <div class="row-table-actions">
+          ${item.euActAssessment ? `<button class="btn btn--ghost btn--icon btn--sm btn-view-euai" title="View EU AI Act assessment">${Icons.info}</button>` : ''}
+          <button class="btn btn--ghost btn--icon btn--sm btn-assess-euai" title="${item.euActAssessment ? 'Re-run EU AI Act assessment' : 'Run EU AI Act assessment'}">${Icons.zap}</button>
+          ${item.kind !== 'governance-only' ? `<button class="btn btn--ghost btn--icon btn--sm btn-view-item" title="Open use case">${Icons.externalLink}</button>` : `
+            <button class="btn btn--ghost btn--icon btn--sm btn-edit-gov" title="Edit">${Icons.edit}</button>
+            <button class="btn btn--ghost btn--icon btn--sm btn-delete-gov" title="Delete">${Icons.trash}</button>
+          `}
+        </div>
+      </td>
+    </tr>
   `;
 }
 
-function runEUAIAssess(itemId, itemType, existingAssessment, container) {
+function runEUAIAssess(itemId, itemKind, existingAssessment, container) {
   openEUAIActWizard(existingAssessment, (assessment) => {
     const data = { riskLevel: assessment.result.tier, euActAssessment: assessment };
-    if (itemType === 'product') Store.updateProductOpportunity(itemId, data);
-    else if (itemType === 'internal') Store.updateSavingOpportunity(itemId, data);
-    else Store.updateGovernanceAIUse(itemId, data);
+    if (itemKind === 'governance-only') Store.updateGovernanceAIUse(itemId, data);
+    else Store.updateOpportunity(itemId, data);
     Toast.success('EU AI Act assessment saved');
     renderGovernance({}, container);
-    openEUAIActResult(assessment, () => runEUAIAssess(itemId, itemType, assessment, container));
+    openEUAIActResult(assessment, () => runEUAIAssess(itemId, itemKind, assessment, container));
   });
 }
 
@@ -145,63 +138,54 @@ function bindGovernanceEvents(container) {
     showGovernanceItemModal(null, () => renderGovernance({}, container));
   });
 
-  container.querySelectorAll('.governance-row__header-cell').forEach(cell => {
-    cell.addEventListener('click', () => {
-      const field = cell.dataset.sort;
-      if (GovernanceState.sortField === field) {
-        GovernanceState.sortDir = GovernanceState.sortDir === 'asc' ? 'desc' : 'asc';
-      } else {
-        GovernanceState.sortField = field;
-        GovernanceState.sortDir = 'asc';
-      }
-      renderGovernance({}, container);
-    });
-  });
+  bindRowTableSort(container, GovernanceState, () => renderGovernance({}, container));
 
   container.querySelectorAll('.btn-assess-euai').forEach(btn => {
     btn.addEventListener('click', () => {
-      const row = btn.closest('.governance-row');
-      const { itemId, itemType } = row.dataset;
+      const row = btn.closest('tr');
+      const { itemId, itemKind } = row.dataset;
       const item = Store.getAIInventory().find(i => i.id === itemId);
-      runEUAIAssess(itemId, itemType, item?.euActAssessment, container);
+      runEUAIAssess(itemId, itemKind, item?.euActAssessment, container);
     });
   });
 
   container.querySelectorAll('.btn-view-euai').forEach(btn => {
     btn.addEventListener('click', () => {
-      const row = btn.closest('.governance-row');
-      const { itemId, itemType } = row.dataset;
+      const row = btn.closest('tr');
+      const { itemId, itemKind } = row.dataset;
       const item = Store.getAIInventory().find(i => i.id === itemId);
       if (!item?.euActAssessment) return;
-      openEUAIActResult(item.euActAssessment, () => runEUAIAssess(itemId, itemType, item.euActAssessment, container));
+      openEUAIActResult(item.euActAssessment, () => runEUAIAssess(itemId, itemKind, item.euActAssessment, container));
     });
   });
 
   container.querySelectorAll('.gov-status-select').forEach(sel => {
     sel.addEventListener('change', () => {
-      const { itemId, itemType } = sel.dataset;
+      const { itemId, itemKind } = sel.dataset;
       const newStatus = sel.value;
-      if (itemType === 'product') {
-        Store.updateProductOpportunity(itemId, { governanceStatus: newStatus });
-      } else if (itemType === 'internal') {
-        Store.updateSavingOpportunity(itemId, { governanceStatus: newStatus });
-      } else {
-        Store.updateGovernanceAIUse(itemId, { governanceStatus: newStatus });
-      }
-      Toast.success('Governance status updated');
+      if (itemKind === 'governance-only') Store.updateGovernanceAIUse(itemId, { governanceStatus: newStatus });
+      else Store.updateOpportunity(itemId, { governanceStatus: newStatus });
+      Toast.success('Saved');
       renderGovernance({}, container);
     });
   });
 
-  container.querySelectorAll('.governance-row').forEach(row => {
+  container.querySelectorAll('.row-table tbody tr').forEach(row => {
     const itemId = row.dataset.itemId;
-    const itemType = row.dataset.itemType;
+    const itemKind = row.dataset.itemKind;
+
+    row.addEventListener('click', (e) => {
+      if (e.target.closest('button, select')) return;
+      if (itemKind === 'governance-only') {
+        const item = Store.getGovernance().additionalAiUses.find(i => i.id === itemId);
+        showGovernanceItemModal(item, () => renderGovernance({}, container));
+      } else {
+        Router.navigate(`/use-case/${itemKind}/${itemId}`);
+      }
+    });
 
     row.querySelector('.btn-view-item')?.addEventListener('click', () => {
-      const inventory = Store.getAIInventory();
-      const item = inventory.find(i => i.id === itemId);
-      if (!item) return;
-      Router.navigate(`/use-case/${item.type}/${item.id}`);
+      Router.navigate(`/use-case/${itemKind}/${itemId}`);
     });
 
     row.querySelector('.btn-edit-gov')?.addEventListener('click', () => {
@@ -210,12 +194,14 @@ function bindGovernanceEvents(container) {
     });
 
     row.querySelector('.btn-delete-gov')?.addEventListener('click', () => {
+      const item = Store.getGovernance().additionalAiUses.find(i => i.id === itemId);
       Modal.confirm({
         title: 'Delete Governance Entry',
-        message: 'Are you sure you want to delete this governance-only AI use entry?',
+        message: `Delete "${item?.name || 'this entry'}"?`,
+        subMessage: 'This cannot be undone.',
         onConfirm: () => {
           Store.deleteGovernanceAIUse(itemId);
-          Toast.success('Entry deleted');
+          Toast.success('Deleted');
           renderGovernance({}, container);
         }
       });
@@ -241,14 +227,9 @@ function showGovernanceItemModal(existing, onDone) {
       footerEl.querySelector('#modal-save').addEventListener('click', () => {
         const values = FormHelper.getValues(document.querySelector('.modal__body'));
         if (!values.name) { Toast.warning('Name is required'); return; }
-        if (isEdit) {
-          Store.updateGovernanceAIUse(existing.id, values);
-          Toast.success('Saved');
-        } else {
-          Store.addGovernanceAIUse(values);
-          Toast.success(`"${values.name}" added to AI Inventory`);
-        }
+        const saved = isEdit ? Store.updateGovernanceAIUse(existing.id, values) : Store.addGovernanceAIUse(values);
         Modal.close();
+        Toast.success(isEdit ? 'Saved' : `"${saved.name}" added`);
         if (onDone) onDone();
       });
     }

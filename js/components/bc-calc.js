@@ -209,7 +209,7 @@ const BCCalc = (() => {
   // into `container`. onApply({oneTime, annualCost, annualBenefit, kind})
   // fires when the user clicks "Use these numbers" inside the panel —
   // the caller decides what to do with it (e.g. fill in other fields).
-  function mountWizard(container, onApply) {
+  function mountWizard(container, onApply, allowedKeys) {
     container.innerHTML = `
       <div class="bc-wizard__types" id="wiz-types"></div>
       <div class="bc-wizard__fields" id="wiz-fields"></div>
@@ -226,7 +226,10 @@ const BCCalc = (() => {
     const typesHost = container.querySelector('#wiz-types');
     let vals = {}, currentKey = null, currentPayload = null;
 
-    Object.entries(WIZARD_TYPES).forEach(([key, def]) => {
+    const keys = (allowedKeys && allowedKeys.length) ? allowedKeys : Object.keys(WIZARD_TYPES);
+    keys.forEach(key => {
+      const def = WIZARD_TYPES[key];
+      if (!def) return;
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'bc-wizard__type';

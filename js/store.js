@@ -17,8 +17,7 @@ const Store = (() => {
       revenue: null,
       region: ''
     },
-    productOpportunities: [],
-    savingOpportunities: [],
+    opportunities: [],
     dataSources: [],
     competencies: [],
     governance: {
@@ -28,11 +27,12 @@ const Store = (() => {
 
   let state = loadState();
 
-  // Collapses the old Product Line → Product → AI Feature and Activity →
-  // AI Use Case hierarchies (pre-restructure schema) into the flat
-  // Product/Saving Opportunity arrays, so existing localStorage data isn't
-  // silently dropped when this loads. No-op once already migrated.
+  // Migrates every historical schema shape forward, in order, so old
+  // localStorage / export files aren't silently dropped. Each step is
+  // guarded and idempotent.
   function migrateLegacyState(parsed) {
+    // 1. Old Product Line → Product → AI Feature and Activity → AI Use Case
+    //    hierarchies → the (interim) flat productOpportunities/savingOpportunities.
     if (Array.isArray(parsed.productLines) && !Array.isArray(parsed.productOpportunities)) {
       const productOpportunities = [];
       parsed.productLines.forEach(pl => {
@@ -55,11 +55,9 @@ const Store = (() => {
       parsed.savingOpportunities = savingOpportunities;
       delete parsed.activities;
     }
-    // Collapses the old Learning Material / Training / Champion Program 3-way
-    // competency split into one flat list (removed 2026-08-30 — competencies
-    // are no longer typed), and flattens each opportunity's
-    // requiredCompetencies from [{colKey,id}] to plain [id]. No-op once
-    // already migrated.
+
+    // 2. Old Learning Material / Training / Champion Program 3-way competency
+    //    split → one flat list; requiredCompetencies [{colKey,id}] → [id].
     if (parsed.competencies && !Array.isArray(parsed.competencies)) {
       const old = parsed.competencies;
       parsed.competencies = [
@@ -67,14 +65,43 @@ const Store = (() => {
         ...(old.trainings || []),
         ...(old.championPrograms || [])
       ];
-      ['productOpportunities', 'savingOpportunities'].forEach(key => {
-        (parsed[key] || []).forEach(item => {
-          if (Array.isArray(item.requiredCompetencies)) {
-            item.requiredCompetencies = item.requiredCompetencies.map(r => (r && typeof r === 'object') ? r.id : r);
-          }
-        });
-      });
     }
+    ['productOpportunities', 'savingOpportunities'].forEach(key => {
+      (parsed[key] || []).forEach(item => {
+        if (Array.isArray(item.requiredCompetencies)) {
+          item.requiredCompetencies = item.requiredCompetencies.map(r => (r && typeof r === 'object') ? r.id : r);
+        }
+      });
+    });
+
+    // 3. productOpportunities + savingOpportunities → one `opportunities` array
+    //    with a `kind` discriminator and a single `groupLabel` (was
+    //    productLine / discipline).
+    if (!Array.isArray(parsed.opportunities) &&
+        (Array.isArray(parsed.productOpportunities) || Array.isArray(parsed.savingOpportunities))) {
+      const norm = (o, kind) => {
+        const item = { ...o, kind, groupLabel: o.groupLabel ?? o.productLine ?? o.discipline ?? '' };
+        delete item.productLine;
+        delete item.discipline;
+        return item;
+      };
+      parsed.opportunities = [
+        ...(parsed.productOpportunities || []).map(o => norm(o, 'product')),
+        ...(parsed.savingOpportunities || []).map(o => norm(o, 'saving'))
+      ];
+      delete parsed.productOpportunities;
+      delete parsed.savingOpportunities;
+    }
+
+    // 4. Data source: 8-dimension `readiness` object → single flat `available`.
+    (parsed.dataSources || []).forEach(ds => {
+      if (ds.readiness && ds.available === undefined) {
+        ds.available = ds.readiness.available ?? null;
+      }
+      delete ds.readiness;
+      delete ds.storageType;
+    });
+
     return parsed;
   }
 
@@ -152,20 +179,22 @@ const Store = (() => {
       if ('industry' in data) emit('industry-changed', data.industry);
     },
 
-    // ── Product Opportunities ──
-    getProductOpportunities() { return JSON.parse(JSON.stringify(state.productOpportunities)); },
+    // ── Opportunities (product + saving, one collection) ──
+    getOpportunities() { return JSON.parse(JSON.stringify(state.opportunities)); },
 
-    getProductOpportunity(id) {
-      return JSON.parse(JSON.stringify(state.productOpportunities.find(p => p.id === id) || null));
+    getOpportunity(id) {
+      return JSON.parse(JSON.stringify(state.opportunities.find(o => o.id === id) || null));
     },
 
-    addProductOpportunity(data) {
+    addOpportunity(data) {
+      const kind = data.kind === 'product' ? 'product' : 'saving';
       const item = {
         id: generateId(),
-        name: data.name || 'New Product Opportunity',
+        kind,
+        name: data.name || (kind === 'product' ? 'New Product Opportunity' : 'New Saving Opportunity'),
         description: data.description || '',
-        productLine: data.productLine || '',
-        valueType: data.valueType || 'revenue',
+        groupLabel: data.groupLabel || '',
+        valueType: data.valueType || (kind === 'product' ? 'revenue' : 'productivity'),
         status: 'identified',
         businessCase: { notes: '' },
         implementation: { resources: [], totalEffort: 0 },
@@ -178,14 +207,14 @@ const Store = (() => {
         riskLevel: data.riskLevel || 'not-assessed',
         euActAssessment: data.euActAssessment || null
       };
-      state.productOpportunities.push(item);
+      state.opportunities.push(item);
       saveState();
-      emit('product-opportunities-changed');
+      emit('opportunities-changed');
       return item;
     },
 
-    updateProductOpportunity(id, data) {
-      const item = state.productOpportunities.find(p => p.id === id);
+    updateOpportunity(id, data) {
+      const item = state.opportunities.find(o => o.id === id);
       if (item) {
         if (data.businessCase) {
           item.businessCase = { ...item.businessCase, ...data.businessCase };
@@ -197,74 +226,15 @@ const Store = (() => {
         }
         Object.assign(item, data);
         saveState();
-        emit('product-opportunities-changed');
+        emit('opportunities-changed');
       }
       return item;
     },
 
-    deleteProductOpportunity(id) {
-      this._unlinkUseCaseFromDataSources(id);
-      state.productOpportunities = state.productOpportunities.filter(p => p.id !== id);
+    deleteOpportunity(id) {
+      state.opportunities = state.opportunities.filter(o => o.id !== id);
       saveState();
-      emit('product-opportunities-changed');
-      emit('data-changed');
-    },
-
-    // ── Saving Opportunities (internal) ──
-    getSavingOpportunities() { return JSON.parse(JSON.stringify(state.savingOpportunities)); },
-
-    getSavingOpportunity(id) {
-      return JSON.parse(JSON.stringify(state.savingOpportunities.find(s => s.id === id) || null));
-    },
-
-    addSavingOpportunity(data) {
-      const item = {
-        id: generateId(),
-        name: data.name || 'New Saving Opportunity',
-        description: data.description || '',
-        discipline: data.discipline || '',
-        valueType: data.valueType || 'productivity',
-        status: 'identified',
-        businessCase: { notes: '' },
-        implementation: { resources: [], totalEffort: 0 },
-        thirdPartySolutions: [],
-        selectedSolutionIndex: null,
-        requiredDataSources: [],
-        requiredCompetencies: [],
-        kpis: [],
-        governanceStatus: 'white',
-        riskLevel: data.riskLevel || 'not-assessed',
-        euActAssessment: data.euActAssessment || null
-      };
-      state.savingOpportunities.push(item);
-      saveState();
-      emit('saving-opportunities-changed');
-      return item;
-    },
-
-    updateSavingOpportunity(id, data) {
-      const item = state.savingOpportunities.find(s => s.id === id);
-      if (item) {
-        if (data.businessCase) {
-          item.businessCase = { ...item.businessCase, ...data.businessCase };
-          delete data.businessCase;
-        }
-        if (data.implementation) {
-          item.implementation = { ...item.implementation, ...data.implementation };
-          delete data.implementation;
-        }
-        Object.assign(item, data);
-        saveState();
-        emit('saving-opportunities-changed');
-      }
-      return item;
-    },
-
-    deleteSavingOpportunity(id) {
-      this._unlinkUseCaseFromDataSources(id);
-      state.savingOpportunities = state.savingOpportunities.filter(s => s.id !== id);
-      saveState();
-      emit('saving-opportunities-changed');
+      emit('opportunities-changed');
       emit('data-changed');
     },
 
@@ -281,18 +251,8 @@ const Store = (() => {
         name: data.name || 'New Data Source',
         description: data.description || '',
         format: data.format || '',
-        storageType: data.storageType || '',
         location: data.location || '',
-        readiness: {
-          exists: null,
-          available: null,
-          accessible: null,
-          quality: null,
-          ownership: null,
-          permissions: null,
-          compliance: null,
-          integrationReady: null
-        }
+        available: data.available ?? null   // 'yes' | 'no' | null
       };
       state.dataSources.push(ds);
       saveState();
@@ -303,10 +263,6 @@ const Store = (() => {
     updateDataSource(id, data) {
       const ds = state.dataSources.find(d => d.id === id);
       if (ds) {
-        if (data.readiness) {
-          ds.readiness = { ...ds.readiness, ...data.readiness };
-          delete data.readiness;
-        }
         Object.assign(ds, data);
         saveState();
         emit('data-changed');
@@ -322,23 +278,19 @@ const Store = (() => {
       emit('data-changed');
     },
 
-    // Link/unlink data sources to use cases
-    linkDataSource(useCaseId, dataSourceId, useCaseType) {
-      // useCaseType: 'product' or 'internal'
-      const list = useCaseType === 'product' ? state.productOpportunities : state.savingOpportunities;
-      const item = list.find(i => i.id === useCaseId);
+    // Link/unlink data sources to opportunities
+    linkDataSource(opportunityId, dataSourceId) {
+      const item = state.opportunities.find(o => o.id === opportunityId);
       if (item && !item.requiredDataSources.includes(dataSourceId)) {
         item.requiredDataSources.push(dataSourceId);
       }
       saveState();
       emit('data-changed');
-      emit('product-opportunities-changed');
-      emit('saving-opportunities-changed');
+      emit('opportunities-changed');
     },
 
-    unlinkDataSource(useCaseId, dataSourceId) {
-      // Search everywhere
-      const item = state.productOpportunities.find(i => i.id === useCaseId) || state.savingOpportunities.find(i => i.id === useCaseId);
+    unlinkDataSource(opportunityId, dataSourceId) {
+      const item = state.opportunities.find(o => o.id === opportunityId);
       if (item) {
         item.requiredDataSources = item.requiredDataSources.filter(id => id !== dataSourceId);
       }
@@ -346,20 +298,11 @@ const Store = (() => {
       emit('data-changed');
     },
 
-    // Get all use cases that reference a data source
+    // Get all opportunities that reference a data source
     getLinkedUseCases(dataSourceId) {
-      const linked = [];
-      state.productOpportunities.forEach(item => {
-        if (item.requiredDataSources.includes(dataSourceId)) {
-          linked.push({ id: item.id, name: item.name, type: 'product', parentName: item.productLine || '' });
-        }
-      });
-      state.savingOpportunities.forEach(item => {
-        if (item.requiredDataSources.includes(dataSourceId)) {
-          linked.push({ id: item.id, name: item.name, type: 'internal', parentName: item.discipline || '' });
-        }
-      });
-      return linked;
+      return state.opportunities
+        .filter(item => item.requiredDataSources.includes(dataSourceId))
+        .map(item => ({ id: item.id, name: item.name, kind: item.kind, groupLabel: item.groupLabel || '' }));
     },
 
     // ── Competencies ──
@@ -395,10 +338,9 @@ const Store = (() => {
       emit('competencies-changed');
     },
 
-    // Link/unlink competencies to use cases
-    linkCompetency(useCaseId, competencyId, useCaseType) {
-      const list = useCaseType === 'product' ? state.productOpportunities : state.savingOpportunities;
-      const item = list.find(i => i.id === useCaseId);
+    // Link/unlink competencies to opportunities
+    linkCompetency(opportunityId, competencyId) {
+      const item = state.opportunities.find(o => o.id === opportunityId);
       if (item) {
         item.requiredCompetencies = item.requiredCompetencies || [];
         if (!item.requiredCompetencies.includes(competencyId)) {
@@ -407,12 +349,11 @@ const Store = (() => {
       }
       saveState();
       emit('competencies-changed');
-      emit('product-opportunities-changed');
-      emit('saving-opportunities-changed');
+      emit('opportunities-changed');
     },
 
-    unlinkCompetency(useCaseId, competencyId) {
-      const item = state.productOpportunities.find(i => i.id === useCaseId) || state.savingOpportunities.find(i => i.id === useCaseId);
+    unlinkCompetency(opportunityId, competencyId) {
+      const item = state.opportunities.find(o => o.id === opportunityId);
       if (item) {
         item.requiredCompetencies = (item.requiredCompetencies || []).filter(id => id !== competencyId);
       }
@@ -420,20 +361,11 @@ const Store = (() => {
       emit('competencies-changed');
     },
 
-    // Get all use cases that reference a competency item
+    // Get all opportunities that reference a competency item
     getLinkedUseCasesForCompetency(competencyId) {
-      const linked = [];
-      state.productOpportunities.forEach(item => {
-        if ((item.requiredCompetencies || []).includes(competencyId)) {
-          linked.push({ id: item.id, name: item.name, type: 'product', parentName: item.productLine || '' });
-        }
-      });
-      state.savingOpportunities.forEach(item => {
-        if ((item.requiredCompetencies || []).includes(competencyId)) {
-          linked.push({ id: item.id, name: item.name, type: 'internal', parentName: item.discipline || '' });
-        }
-      });
-      return linked;
+      return state.opportunities
+        .filter(item => (item.requiredCompetencies || []).includes(competencyId))
+        .map(item => ({ id: item.id, name: item.name, kind: item.kind, groupLabel: item.groupLabel || '' }));
     },
 
     // ── Governance ──
@@ -468,52 +400,34 @@ const Store = (() => {
 
     // ── Aggregation Helpers ──
 
-    // Get ALL use cases across product + internal
-    getAllUseCases() {
-      const productItems = state.productOpportunities.map(item => ({
-        ...JSON.parse(JSON.stringify(item)),
-        type: 'product',
-        parentPath: item.productLine || ''
-      }));
-      const savingItems = state.savingOpportunities.map(item => ({
-        ...JSON.parse(JSON.stringify(item)),
-        type: 'internal',
-        parentPath: item.discipline || ''
-      }));
-      return [...productItems, ...savingItems];
-    },
-
-    // Get complete AI inventory (portfolio + governance-only)
+    // Complete AI inventory: portfolio opportunities + governance-only entries.
     getAIInventory() {
-      const portfolio = this.getAllUseCases();
+      const portfolio = this.getOpportunities();
       const govOnly = JSON.parse(JSON.stringify(state.governance.additionalAiUses)).map(item => ({
         ...item,
-        type: 'governance-only',
-        parentPath: 'Governance'
+        kind: 'governance-only',
+        groupLabel: 'Governance'
       }));
       return [...portfolio, ...govOnly];
     },
 
     // Dashboard metrics
     getDashboardMetrics() {
-      const allUC = this.getAllUseCases();
+      const allUC = this.getOpportunities();
       const dataSources = this.getDataSources();
       const competencies = this.getCompetencies();
       const governance = this.getGovernance();
 
       // Use case metrics
-      const productUC = allUC.filter(uc => uc.type === 'product');
-      const internalUC = allUC.filter(uc => uc.type === 'internal');
+      const productUC = allUC.filter(uc => uc.kind === 'product');
+      const internalUC = allUC.filter(uc => uc.kind === 'saving');
       const withBC = allUC.filter(uc => (uc.thirdPartySolutions || []).length > 0);
 
       // Total implementation effort
       const totalEffort = allUC.reduce((sum, uc) => sum + (uc.implementation?.totalEffort || 0), 0);
 
-      // Data readiness
-      const readyData = dataSources.filter(ds => {
-        const r = ds.readiness;
-        return r.exists === 'yes' && r.available === 'yes' && r.accessible === 'yes';
-      });
+      // Data readiness — a source counts as ready when its traffic-light status is green
+      const readyData = dataSources.filter(ds => dataSourceStatus(ds) === 'green');
 
       // Competency readiness
       const readyCompetencies = competencies.filter(c => (c.readinessStatus || 'white') === 'green');
@@ -552,25 +466,14 @@ const Store = (() => {
     },
 
     // ── Internal Helpers ──
-    _unlinkUseCaseFromDataSources(useCaseId) {
-      // Nothing to do — data sources don't store back-references
-      // The relationship is stored on the use case side
-    },
-
     _unlinkDataSourceFromUseCases(dataSourceId) {
-      state.productOpportunities.forEach(item => {
-        item.requiredDataSources = item.requiredDataSources.filter(id => id !== dataSourceId);
-      });
-      state.savingOpportunities.forEach(item => {
+      state.opportunities.forEach(item => {
         item.requiredDataSources = item.requiredDataSources.filter(id => id !== dataSourceId);
       });
     },
 
     _unlinkCompetencyFromUseCases(competencyId) {
-      state.productOpportunities.forEach(item => {
-        item.requiredCompetencies = (item.requiredCompetencies || []).filter(id => id !== competencyId);
-      });
-      state.savingOpportunities.forEach(item => {
+      state.opportunities.forEach(item => {
         item.requiredCompetencies = (item.requiredCompetencies || []).filter(id => id !== competencyId);
       });
     },

@@ -86,15 +86,15 @@ function renderStatusCards(metrics) {
       </div>
       <div class="status-card__metrics">
         <div class="status-card__metric-row">
-          <span class="status-card__metric-label"><span class="status-dot status-dot--green"></span> Approved</span>
+          <span class="status-card__metric-label"><span class="status-dot ${GovernanceScale.dot('green')}"></span> Approved</span>
           <span class="status-card__metric-value">${metrics.governance.green}</span>
         </div>
         <div class="status-card__metric-row">
-          <span class="status-card__metric-label"><span class="status-dot status-dot--yellow"></span> In progress</span>
+          <span class="status-card__metric-label"><span class="status-dot ${GovernanceScale.dot('yellow')}"></span> In progress</span>
           <span class="status-card__metric-value">${metrics.governance.yellow}</span>
         </div>
         <div class="status-card__metric-row">
-          <span class="status-card__metric-label"><span class="status-dot status-dot--white"></span> Not assessed</span>
+          <span class="status-card__metric-label"><span class="status-dot ${GovernanceScale.dot('white')}"></span> Not assessed</span>
           <span class="status-card__metric-value">${metrics.governance.white}</span>
         </div>
       </div>
@@ -154,9 +154,11 @@ function renderStatusCards(metrics) {
 }
 
 function renderPortfolioSummary(metrics) {
+  const opportunities = Store.getOpportunities();
+
   // Total product annual net benefit + one-time investment
   let totalProductNet = 0, totalProductOneTime = 0;
-  Store.getProductOpportunities().forEach(item => {
+  opportunities.filter(o => o.kind === 'product').forEach(item => {
     const calc = BCCalc.computeItem(item);
     totalProductNet += calc.annualNet;
     totalProductOneTime += calc.oneTime;
@@ -164,7 +166,7 @@ function renderPortfolioSummary(metrics) {
 
   // Total internal annual net benefit + one-time investment
   let totalInternalNet = 0, totalInternalOneTime = 0;
-  Store.getSavingOpportunities().forEach(item => {
+  opportunities.filter(o => o.kind === 'saving').forEach(item => {
     const calc = BCCalc.computeItem(item);
     totalInternalNet += calc.annualNet;
     totalInternalOneTime += calc.oneTime;
