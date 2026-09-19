@@ -97,19 +97,51 @@ const Modal = (() => {
 })();
 
 // ── Tips & Tricks modal (shared trigger for the page-header tips icon) ──
-// Pages with real tip content wire their own button to something else
-// (e.g. Governance's EU AI Act Guide); this generic version is for pages
-// that don't have page-specific tip content yet.
+// Pages with bespoke tip content (e.g. Governance's EU AI Act Guide) wire
+// their own button; the rest use this with per-page content from TIPS below.
+// Each tip: { text, sub?: [nested points] }.
+const TIPS = {
+  'Use Cases': [
+    { text: 'Optimize your processes end-to-end — don\'t just automate individual tasks of existing processes.' },
+    {
+      text: 'Internal LLM prototypes die.',
+      sub: [
+        'It\'s easy to build a small prototype that calls a remote LLM, but very hard to reach the maturity needed for use by an entire organization.',
+        'Favor mature third-party solutions over in-house development, and general-purpose AI tools over specialised ones. In the end, they all call an external LLM behind the scenes.',
+        'If you do have to build in-house, don\'t start without management commitment, allocated budget and resources (a common project-management mistake).'
+      ]
+    }
+  ],
+  'Data': [
+    { text: 'Ideally, your data is accessible directly by an AI, e.g. via a REST interface or another API.' },
+    { text: 'You don\'t have to move all your data into one common storage — just build API interfaces when needed.' },
+    { text: 'Prefer plain text over proprietary formats. When conversion is needed, convert files just once and store the result in a database for your entire organization.' }
+  ],
+  'Competencies': [
+    { text: 'Static AI learning material gets outdated quickly and has limited value.' },
+    { text: 'Teach an explorative mindset with hands-on sessions instead.' },
+    { text: 'Do both: provide the right advanced tools for AI experts, and increase basic AI literacy across the entire organization.' }
+  ]
+};
+
 function openTipsModal(pageTitle) {
+  const tips = TIPS[pageTitle] || [];
   Modal.open({
     title: `${pageTitle} — Tips & Tricks`,
     content: (body) => {
-      body.innerHTML = `
-        <div style="text-align:center; padding: var(--space-6) 0;">
-          <img src="images/tipps.png" class="tips-icon tips-icon--lg" alt="Practical tips" style="margin: 0 auto var(--space-4);"/>
-          <p class="text-sm text-muted">No tips yet.</p>
-        </div>
-      `;
+      if (!tips.length) {
+        body.innerHTML = `
+          <div style="text-align:center; padding: var(--space-6) 0;">
+            <img src="images/tipps.png" class="tips-icon tips-icon--lg" alt="Practical tips" style="margin: 0 auto var(--space-4);"/>
+            <p class="text-sm text-muted">No tips yet.</p>
+          </div>
+        `;
+        return;
+      }
+      const li = (t) => `<li style="margin-bottom: var(--space-3);">${t.text}${
+        t.sub ? `<ul style="margin: var(--space-2) 0 0; padding-left: var(--space-5); list-style: disc;">${
+          t.sub.map(s => `<li style="margin-bottom: var(--space-2);">${s}</li>`).join('')}</ul>` : ''}</li>`;
+      body.innerHTML = `<ul class="text-sm" style="margin:0; padding-left: var(--space-5); list-style: disc;">${tips.map(li).join('')}</ul>`;
     },
     footer: (footerEl) => {
       footerEl.innerHTML = `<button class="btn btn--secondary" id="modal-cancel">Close</button>`;
